@@ -1,0 +1,67 @@
+/* Beom's PQC 전용 — 공용(카드·탭·머리)은 범스보드 app.css 를 serve.py 가 내준다 */
+.pqc-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.pqc-kpis > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; }
+.pqc-kpis span { font-size: 12px; color: var(--muted); } .pqc-kpis b { font-size: 19px; font-weight: 800; } .pqc-kpis small { font-size: 11px; color: var(--sub); }
+.pqc-card { padding: 14px 18px 12px; margin-bottom: 14px; scroll-margin-top: 90px; }
+.pqc-card > h3 { margin: 0 0 8px; font-size: 16px; font-weight: 800; } .pqc-card > h3 small { font-size: 12px; font-weight: 500; margin-left: 6px; color: var(--muted); }
+.pqc-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pqc-tbl th { text-align: left; font-size: 11px; font-weight: 700; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.pqc-tbl td { padding: 7px 8px; border-top: 1px solid var(--grid); vertical-align: top; }
+.pqc-tbl td.n, .pqc-tbl th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pqc-tbl tbody tr { cursor: pointer; } .pqc-tbl tbody tr:hover { background: var(--hover); }
+.pqc-tbl td small { display: block; font-size: 11px; color: var(--muted); line-height: 1.35; }
+.pqc-wrap { overflow-x: auto; }
+.st { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; white-space: nowrap; background: var(--chip); color: var(--sub); }
+.st.s-바닥탈출 { background: color-mix(in srgb, #0ea5e9 18%, transparent); color: #0284c7; }
+.st.s-개선 { background: color-mix(in srgb, #16a34a 18%, transparent); color: #15803d; }
+.st.s-정점통과 { background: color-mix(in srgb, #f59e0b 20%, transparent); color: #b45309; }
+.st.s-악화 { background: color-mix(in srgb, #dc2626 16%, transparent); color: #b91c1c; }
+.st.s-횡보 { background: var(--chip); color: var(--muted); }
+.cell { display: flex; flex-direction: column; gap: 3px; min-width: 150px; }
+.cell .v { font-variant-numeric: tabular-nums; font-size: 12px; } .cell .nm { font-size: 11px; color: var(--muted); }
+.cell.empty { color: var(--muted); font-size: 12px; }
+.acc-up { color: #15803d; } .acc-dn { color: #b91c1c; }
+.pos { color: var(--up); } .neg { color: var(--down); }
+.vd { font-size: 11px; font-weight: 700; } .vd.검증 { color: #15803d; } .vd.참고 { color: #b45309; } .vd.업황, .vd.표본부족 { color: var(--muted); } .vd.neg { color: #dc2626; }
+.quad { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; white-space: nowrap; background: var(--chip); color: var(--sub); }
+.quad.q1 { background: color-mix(in srgb, #0ea5e9 16%, transparent); color: #0369a1; }
+.quad.q2 { background: color-mix(in srgb, #16a34a 16%, transparent); color: #15803d; }
+.quad.q3 { background: color-mix(in srgb, #f59e0b 18%, transparent); color: #b45309; }
+.quad.q4 { background: color-mix(in srgb, #dc2626 14%, transparent); color: #b91c1c; }
+.pqc-three { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pqc-chips { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.pqc-chips > span { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.pqc-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); line-height: 1.65; }
+.pqc-detail { padding: 16px 20px 14px; margin-bottom: 14px; scroll-margin-top: 90px; } .pqc-detail[hidden] { display: none; }
+.pqc-detail h3 { margin: 0 0 4px; font-size: 18px; font-weight: 800; } .pqc-detail h3 small { font-size: 12px; font-weight: 500; margin-left: 6px; color: var(--muted); }
+.pqc-detail h4 { margin: 16px 0 4px; font-size: 13px; font-weight: 800; } .pqc-detail h4 small { font-weight: 500; color: var(--muted); margin-left: 4px; }
+.pqc-detail .x { float: right; border: 0; background: none; font-size: 18px; color: var(--muted); cursor: pointer; }
+.pqc-dl { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 18px; margin: 8px 0 0; font-size: 13px; }
+.pqc-dl > div { display: flex; flex-direction: column; } .pqc-dl dt { font-size: 11px; color: var(--muted); } .pqc-dl dd { margin: 0; font-weight: 700; }
+.pqc-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pqc-chart { border: 1px solid var(--grid); border-radius: 10px; padding: 8px 10px 4px; }
+.pqc-chart .ttl { font-size: 12px; font-weight: 700; } .pqc-chart .lg { font-size: 11px; color: var(--muted); }
+.pqc-chart svg { display: block; width: 100%; height: auto; }
+.pqc-chart svg text { font-size: 10px; fill: var(--muted); }
+.pqc-chart svg .grid { stroke: var(--grid); } .pqc-chart svg .zero { stroke: var(--line); }
+.pqc-eq { margin: 6px 0; padding: 8px 12px; border-radius: 10px; background: var(--hover); font-size: 12.5px; line-height: 1.7; }
+.pqc-method { font-size: 13px; line-height: 1.75; } .pqc-method li { margin: 2px 0; }
+.seg-f { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.seg-f button { border: 1px solid var(--line); background: var(--card); color: var(--sub); border-radius: 8px; padding: 3px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+.seg-f button.on { border-color: var(--accent); color: var(--text); font-weight: 700; }
+@media (max-width: 1000px) { .pqc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pqc-charts { grid-template-columns: minmax(0, 1fr); } .pqc-dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.more { display: block; margin: 8px auto 0; border: 1px solid var(--line); background: var(--card); color: var(--sub); border-radius: 8px; padding: 4px 14px; font: inherit; font-size: 12px; cursor: pointer; }
+.seg-f input, .seg-f select, .lab-pick select, .lab-pick input { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 3px 8px; font: inherit; font-size: 12px; }
+.seg-f .small { align-self: center; margin-left: 6px; }
+.pqc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.lab-picks { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.lab-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 10px; font-size: 12.5px; background: var(--hover); border-radius: 8px; }
+.lab-pick b { margin-right: auto; } .lab-pick input[type=number] { width: 52px; }
+.lab-pick button { border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
+.lab-chart { position: relative; }
+#lab .pqc-card { position: relative; }
+.lab-tip { position: absolute; pointer-events: none; z-index: 5; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); min-width: 180px; }
+.pqc-chart svg .hv { stroke: var(--muted); stroke-dasharray: 3 3; }
+a.tolab { font-size: 11px; font-weight: 500; color: var(--accent); cursor: pointer; margin-left: 6px; }
+@media (max-width: 1000px) { .pqc-two { grid-template-columns: minmax(0, 1fr); } }

@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+db/*.db
+db/*.db-*
+logs/
+.env
+.cache/
+
+# 만들어지는 것(sync·build 가 매번 다시 씀)
+db/*.json
+public/data/
