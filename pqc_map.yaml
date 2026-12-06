@@ -301,8 +301,8 @@ checks:
 
 # 기업. links 의 type 은 P·Q·C, sid 는 위 series. 시총 제한 없음(2026-12-06).
 companies:
-  - {code: '000660', name: SK하이닉스, sector: 메모리, links: [{type: P, sid: x_dram, w: 0.75}, {type: P, sid: x_flash, w: 0.2}, {type: Q, sid: hs_mem_real, w: 0.95}], src: "초안 — DRAM·NAND 비중은 회사 발표 비중으로 바꿀 것"}
-  - {code: '005930', name: 삼성전자, sector: 메모리, links: [{type: P, sid: x_dram, w: 0.25}, {type: P, sid: x_flash, w: 0.1}, {type: Q, sid: hs_mem_real, w: 0.35}], src: "초안 — DS 메모리 비중"}
+  - {code: '000660', name: SK하이닉스, sector: 메모리, links: [{type: P, sid: x_dram, w: 0.75}, {type: P, sid: x_flash, w: 0.2}, {type: Q, sid: hs_mem_real, w: 0.95}], src: "초안 — DRAM·NAND w 는 exposure_review.json(TrendForce 3Q26 공급사 매출 ÷ 연결 매출)이 덮음"}
+  - {code: '005930', name: 삼성전자, sector: 메모리, links: [{type: P, sid: x_dram, w: 0.25}, {type: P, sid: x_flash, w: 0.1}, {type: Q, sid: hs_mem_real, w: 0.35}], src: "초안 — DRAM·NAND w 는 exposure_review.json(TrendForce 3Q26)이 덮음, 2026Q3 메모리 비중 0.73"}
   - {code: '042700', name: 한미반도체, sector: 반도체 장비, links: [{type: P, sid: x_semieq, w: 0.9}, {type: Q, sid: hs_semieq_real, w: 0.9}], src: 초안}
   - {code: '039030', name: 이오테크닉스, sector: 반도체 장비, links: [{type: P, sid: x_semieq, w: 0.8}, {type: Q, sid: hs_semieq_real, w: 0.8}], src: 초안}
   - {code: '240810', name: 원익IPS, sector: 반도체 장비, links: [{type: P, sid: x_semieq, w: 0.8}, {type: Q, sid: hs_semieq_real, w: 0.3}], src: "초안 — 국내 고객 비중이 커서 수출 물량 w 낮춤"}
