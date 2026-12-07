@@ -185,7 +185,7 @@ def tenday_view(pcon, conf: Dict[str, dict], k: int = TD_YEARS) -> dict:
 
     def est(ym, sp):
         sh = [x for x in (share(madd(ym, -12 * j), sp) for j in range(1, k + 1)) if x]
-        return (cum[ym][sp] / (sum(sh) / len(sh)), len(sh)) if sh and sp in cum.get(ym, {}) else (None, 0)
+        return (cum[ym][sp] / (sum(sh) / len(sh)), len(sh), sum(sh) / len(sh)) if sh and sp in cum.get(ym, {}) else (None, 0, None)
 
     back = []
     for ym in sorted(cum):
@@ -193,7 +193,7 @@ def tenday_view(pcon, conf: Dict[str, dict], k: int = TD_YEARS) -> dict:
             continue
         row = {'ym': ym}
         for sp in ('10', '20'):
-            e, n = est(ym, sp)
+            e, n, _ = est(ym, sp)
             row[f'e{sp}'] = e / conf[ym]['exp'] - 1 if e and n == k else None
         back.append(row)
     stat = {}
@@ -212,9 +212,9 @@ def tenday_view(pcon, conf: Dict[str, dict], k: int = TD_YEARS) -> dict:
             if sp not in cum[ym]:
                 continue
             prev = cum.get(madd(ym, -12), {}).get(sp)
-            e, n = est(ym, sp) if sp != 'M' else (cum[ym]['M'], 0)
+            e, n, sh = est(ym, sp) if sp != 'M' else (cum[ym]['M'], 0, None)
             f = conf.get(ym, {}).get('exp')
-            sps.append({'span': sp, 'cum': cum[ym][sp], 'yoy': cum[ym][sp] / prev - 1 if prev else None, 'est': e, 'n': n,
+            sps.append({'span': sp, 'cum': cum[ym][sp], 'yoy': cum[ym][sp] / prev - 1 if prev else None, 'est': e, 'n': n, 'sh': sh,
                         'final': f, 'err': e / f - 1 if e and f and sp != 'M' else None})
         recent.append({'ym': ym, 'spans': sps})
     sp_last = 'M' if 'M' in cum[last] else max(cum[last])

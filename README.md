@@ -34,6 +34,7 @@ python3 -m unittest discover -s tests -t .
 3단계 산업부 PDF 직접 수집(`motie.py`) → 20대 품목·지역 성적표·일평균·조업일수·잠정 수지. 매일 `run_daily.py`(launchd daily).
 4단계 수출 전년비 → PQC 기업 합산 영업이익률(수준·전년 차이 두 식, 직전 분기 오차·최근 8분기 오차).
 5단계 관세청 1~10일·1~20일 잠정(`tenday.py`, 공공데이터포털 10대 품목·국가, 2016-01~) → 같은 구간 전년비·월 추정(같은 달 같은 구간 비중 3년 평균)·추정 vs 확정 오차.
+새 자료 칸마다 스톡봇 한 통(`export_bot.py`, 매일 run_daily 끝 — 11일·21일 10일 잠정, 1일 월 잠정).
 남은 것: 5 10일·20일 잠정치.
 GitHub: kimbob0604-cmyk/beoms-pqc (비공개, db·public/data 는 안 올림).
 
