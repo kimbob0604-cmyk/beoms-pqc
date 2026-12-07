@@ -1,0 +1,211 @@
+"""
+수출 탭 (docs/export-plan.md 1단계, 2026-12-07) → public/data/export.json
+
+월 총수출·총수입 확정치 = 관세청 품목별(trade_item, HS10 전체) 합. 관세청 확정치는 다음 달 15일 무렵.
+월 잠정치 = 산업부 '○월 수출입 동향'(매월 1일) 총수출 — 지금은 범스 컨슈머 db/trade.db motie '전체'를 읽기만 한다(3단계에서 PQC 가 직접).
+확정치가 들어온 달은 잠정 대신 확정을 쓰고, 두 값의 차이를 쌓아 '잠정을 얼마나 믿을지' 본다.
+
+  python3 exports.py
+"""
+
+import datetime as dt
+import json
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import dash
+
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT / 'public' / 'data' / 'export.json'
+CONSUMER_TRADE = dash.HOME / "Beom's Consumer" / 'db' / 'trade.db'
+START = '2015-01'          # trade_item 이 시작하는 달 — 기록('역대 최대')은 이 달 이후 기준
+
+
+def madd(ym: str, k: int) -> str:
+    i = int(ym[:4]) * 12 + int(ym[5:7]) - 1 + k
+    return f'{i // 12}-{i % 12 + 1:02d}'
+
+
+def mdiff(a: str, b: str) -> int:
+    """a − b (개월)"""
+    return (int(a[:4]) * 12 + int(a[5:7])) - (int(b[:4]) * 12 + int(b[5:7]))
+
+
+# ---------- 읽기 ----------
+def confirmed(pcon) -> Dict[str, dict]:
+    """{ym: {exp, imp}} 달러. 품목 줄이 너무 적은 달(받다 만 달)은 뺀다"""
+    rows = pcon.execute('select ym, count(*), sum(exp_usd), sum(imp_usd) from trade_item group by ym').fetchall()
+    if not rows:
+        return {}
+    med = sorted(r[1] for r in rows)[len(rows) // 2]
+    return {ym: {'exp': e, 'imp': i} for ym, n, e, i in rows if n >= med * 0.8 and e}
+
+
+def prelim(path: Path = CONSUMER_TRADE) -> Dict[str, dict]:
+    """산업부 1일 잠정치 {ym: {exp, yoy, released}} — 없으면 {}"""
+    if not path.exists():
+        return {}
+    con = dash.read_db(path)
+    try:
+        rows = con.execute("select ym, usd, yoy, released from motie where item='전체' and usd > 0").fetchall()
+    except Exception:
+        rows = []
+    con.close()
+    return {r['ym']: {'exp': r['usd'], 'yoy': r['yoy'], 'released': r['released']} for r in rows}
+
+
+# ---------- 계산 ----------
+def merge(conf: Dict[str, dict], pre: Dict[str, dict]) -> List[dict]:
+    """START 부터 마지막 달까지 [{ym, exp, imp, kind, yoy, avg3, bal}] — 확정이 있으면 확정, 없으면 잠정"""
+    last = max([*conf, *pre]) if (conf or pre) else None
+    out, ym = [], START
+    by = {}
+    while last and ym <= last:
+        if ym in conf:
+            r = {'ym': ym, 'exp': conf[ym]['exp'], 'imp': conf[ym]['imp'], 'kind': '확정'}
+        elif ym in pre:
+            r = {'ym': ym, 'exp': pre[ym]['exp'], 'imp': None, 'kind': '잠정'}
+        else:
+            r = {'ym': ym, 'exp': None, 'imp': None, 'kind': None}
+        by[ym] = r
+        p = by.get(madd(ym, -12))
+        r['yoy'] = r['exp'] / p['exp'] - 1 if r['exp'] and p and p['exp'] else None
+        w = [by.get(madd(ym, -k), {}).get('exp') for k in range(3)]
+        r['avg3'] = sum(w) / 3 if all(w) else None
+        r['bal'] = r['exp'] - r['imp'] if r['exp'] and r['imp'] else None
+        out.append(r)
+        ym = madd(ym, 1)
+    return out
+
+
+def records(rows: List[dict], i: int = -1) -> List[str]:
+    """rows[i] 의 기록 꼬리표 — 역대 최대(START 이후)·같은 달 최대·N개월 만에 최대/최소·전년비 연속"""
+    cur = rows[i]
+    v = cur['exp']
+    if v is None:
+        return []
+    prev = [r for r in rows[:len(rows) + i if i < 0 else i] if r['exp'] is not None]
+    tags = []
+    since = START[:4]
+    if prev and v > max(r['exp'] for r in prev):
+        tags.append(f'{since}년 이후 최대')
+    else:
+        hi = next((r for r in reversed(prev) if r['exp'] >= v), None)
+        if hi and mdiff(cur['ym'], hi['ym']) >= 12:
+            tags.append(f"{mdiff(cur['ym'], hi['ym'])}개월 만에 최대")
+    same = [r['exp'] for r in prev if r['ym'][5:] == cur['ym'][5:]]
+    if same and v > max(same) and f'{since}년 이후 최대' not in tags:
+        tags.append(f"{int(cur['ym'][5:])}월 기준 {since}년 이후 최대")
+    lo = next((r for r in reversed(prev) if r['exp'] <= v), None)
+    if prev and lo is None:
+        tags.append(f'{since}년 이후 최소')
+    elif lo and mdiff(cur['ym'], lo['ym']) >= 12:
+        tags.append(f"{mdiff(cur['ym'], lo['ym'])}개월 만에 최소")
+    s = streak(rows[:len(rows) + i + 1 if i < 0 else i + 1], lambda r: r['yoy'], 'yoy')
+    if s and s['n'] >= 3:
+        tags.append(f"전년비 {'플러스' if s['sign'] > 0 else '마이너스'} {s['n']}개월째")
+    return tags
+
+
+def streak(rows: List[dict], f, _name='') -> Optional[dict]:
+    """맨 뒤에서부터 f(r) 부호가 같은 달 수 → {sign, n, since}"""
+    n, sign, since = 0, 0, None
+    for r in reversed(rows):
+        x = f(r)
+        if x is None:
+            if n == 0:
+                continue
+            break
+        s = 1 if x > 0 else -1 if x < 0 else 0
+        if n == 0:
+            sign = s
+        if s != sign or s == 0:
+            break
+        n += 1
+        since = r['ym']
+    return {'sign': sign, 'n': n, 'since': since} if n else None
+
+
+def prelim_check(conf: Dict[str, dict], pre: Dict[str, dict]) -> List[dict]:
+    """잠정 vs 확정: 둘 다 있는 달 → [{ym, pre, fin, diff}] (diff = 확정 ÷ 잠정 − 1)"""
+    return [{'ym': ym, 'pre': pre[ym]['exp'], 'fin': conf[ym]['exp'], 'diff': conf[ym]['exp'] / pre[ym]['exp'] - 1}
+            for ym in sorted(set(conf) & set(pre))]
+
+
+def progress(today: dt.date, conf: Dict[str, dict], pre: Dict[str, dict]) -> List[dict]:
+    """지난달·이번 달 자료 단계 → [{ym, steps:[{name, due, state}]}]
+    state: done(받음) · late(보도일 지났는데 아직 없음) · wait(보도 전) · none(아직 안 받는 자료 — 5단계)"""
+    this = today.strftime('%Y-%m')
+    out = []
+    for ym in (madd(this, -1), this):
+        y, m = int(ym[:4]), int(ym[5:7])
+        nxt = dt.date(y + (m == 12), m % 12 + 1, 1)
+        steps = [('1~10일', dt.date(y, m, 11), None), ('1~20일', dt.date(y, m, 21), None),
+                 ('월 잠정 (산업부)', nxt, ym in pre or ym in conf), ('확정 (관세청)', nxt.replace(day=15), ym in conf)]
+        st = []
+        for name, due, have in steps:
+            state = 'none' if have is None else 'done' if have else ('late' if today >= due else 'wait')
+            st.append({'name': name, 'due': due.isoformat(), 'state': state})
+        out.append({'ym': ym, 'steps': st})
+    return out
+
+
+def next_data(prog: List[dict], today: dt.date) -> Optional[dict]:
+    """다음에 들어올 자료(받는 것만) → {ym, name, due}"""
+    c = [(s['due'], p['ym'], s['name']) for p in prog for s in p['steps'] if s['state'] == 'wait']
+    if not c:
+        return None
+    due, ym, name = min(c)
+    return {'ym': ym, 'name': name, 'due': due}
+
+
+def won(x: Optional[float]) -> str:
+    """달러 → '1,216억$'"""
+    return '–' if x is None else f'{x / 1e8:,.0f}억$'
+
+
+def headline(r: dict, tags: List[str]) -> str:
+    m = int(r['ym'][5:])
+    s = f"{m}월 수출 {'잠정 ' if r['kind'] == '잠정' else ''}{won(r['exp'])}"
+    if r['yoy'] is not None:
+        s += f", 전년비 {r['yoy'] * 100:+.1f}%"
+    if tags:
+        s += ' · ' + tags[0]
+    return s
+
+
+def build(today: dt.date = None) -> dict:
+    today = today or dt.date.today()
+    pcon = dash.read_db(dash.PQC_DB)
+    conf = confirmed(pcon)
+    pcon.close()
+    pre = prelim()
+    rows = merge(conf, pre)
+    last = rows[-1]
+    tags = records(rows)
+    prog = progress(today, conf, pre)
+    lc = max(conf) if conf else None
+    bal = [r for r in rows if r['ym'] <= (lc or '')]
+    bs = streak(bal, lambda r: r['bal'])
+    return {
+        'asof': dt.datetime.now().strftime('%Y-%m-%d %H:%M'), 'start': START,
+        'last': {k: last[k] for k in ('ym', 'exp', 'kind', 'yoy', 'avg3')}, 'last_confirmed': lc,
+        'headline': headline(last, tags), 'tags': tags,
+        'months': [[r['ym'], r['exp'], r['imp'], r['kind'], r['yoy']] for r in rows if r['exp'] is not None],
+        'prelim_check': prelim_check(conf, pre), 'progress': prog, 'next': next_data(prog, today),
+        'balance': {'ym': lc, 'bal': conf[lc]['exp'] - conf[lc]['imp'] if lc else None,
+                    'streak': bs, 'ytd': sum(r['bal'] for r in bal if r['ym'][:4] == (lc or '')[:4] and r['bal'] is not None)},
+        'yoy_streak': streak(rows, lambda r: r['yoy']),
+        'src': {'confirmed': '관세청 품목별 수출입(trade_item, HS10 합)', 'prelim': '산업부 수출입 동향 1일 보도(범스 컨슈머 motie)'},
+    }
+
+
+def main():
+    out = build()
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    print(f"{OUT} — {out['headline']} · 확정 {out['last_confirmed']} · 잠정 대조 {len(out['prelim_check'])}달")
+
+
+if __name__ == '__main__':
+    main()

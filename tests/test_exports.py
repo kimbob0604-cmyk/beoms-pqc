@@ -1,0 +1,81 @@
+"""exports.py 시험: 확정·잠정 합치기, 기록 꼬리표, 연속, 잠정 대조, 자료 진행"""
+import datetime as dt
+import unittest
+
+import exports as X
+
+
+def conf_from(vals, start='2015-01'):
+    return {X.madd(start, i): {'exp': v, 'imp': v * 0.8} for i, v in enumerate(vals)}
+
+
+class MergeTest(unittest.TestCase):
+    def test_confirmed_wins_and_prelim_fills(self):
+        conf = conf_from([100.0] * 13)                              # 2015-01 ~ 2016-01
+        pre = {'2016-01': {'exp': 999.0}, '2016-02': {'exp': 130.0}}
+        rows = X.merge(conf, pre)
+        by = {r['ym']: r for r in rows}
+        self.assertEqual(by['2016-01']['kind'], '확정')
+        self.assertEqual(by['2016-01']['exp'], 100.0)               # 확정이 있으면 잠정(999)을 안 씀
+        self.assertEqual(by['2016-02']['kind'], '잠정')
+        self.assertAlmostEqual(by['2016-02']['yoy'], 0.3)           # 잠정 130 ÷ 확정 100
+        self.assertIsNone(by['2016-02']['bal'])                     # 잠정은 수입이 없어 수지 없음
+        self.assertAlmostEqual(by['2016-01']['bal'], 20.0)
+        self.assertAlmostEqual(by['2015-03']['avg3'], 100.0)
+        self.assertIsNone(by['2015-02']['avg3'])
+
+
+class RecordTest(unittest.TestCase):
+    def rows(self, vals):
+        return X.merge(conf_from(vals), {})
+
+    def test_all_time_high(self):
+        self.assertIn('2015년 이후 최대', X.records(self.rows([10, 20, 30, 40])))
+
+    def test_months_since_high(self):
+        vals = [100] + [50] * 20 + [80]                             # 맨 앞 100 보다 작음 → 그 뒤로 제일 큼
+        tags = X.records(self.rows(vals))
+        self.assertIn('21개월 만에 최대', tags)
+
+    def test_same_month_high(self):
+        vals = [100 if i % 12 == 0 else 200 for i in range(25)]    # 1월만 낮다가 마지막 1월이 150
+        vals[-1] = 150
+        self.assertIn('1월 기준 2015년 이후 최대', X.records(self.rows(vals)))
+
+    def test_low(self):
+        self.assertIn('2015년 이후 최소', X.records(self.rows([50, 40, 30, 20])))
+
+    def test_yoy_streak(self):
+        vals = [100] * 12 + [110] * 5                               # 2016-01 부터 전년비 +10% 다섯 달
+        s = X.streak(self.rows(vals), lambda r: r['yoy'])
+        self.assertEqual((s['sign'], s['n'], s['since']), (1, 5, '2016-01'))
+        self.assertIn('전년비 플러스 5개월째', X.records(self.rows(vals)))
+
+
+class CheckTest(unittest.TestCase):
+    def test_prelim_check(self):
+        c = X.prelim_check({'2026-10': {'exp': 99.0}}, {'2026-10': {'exp': 100.0}, '2026-11': {'exp': 1.0}})
+        self.assertEqual(len(c), 1)
+        self.assertAlmostEqual(c[0]['diff'], -0.01)
+
+    def test_progress(self):
+        conf = {'2026-10': {'exp': 1}}
+        pre = {'2026-11': {'exp': 1}}
+        p = X.progress(dt.date(2026, 12, 7), conf, pre)
+        self.assertEqual([x['ym'] for x in p], ['2026-11', '2026-12'])
+        nov = {s['name']: s['state'] for s in p[0]['steps']}
+        self.assertEqual(nov['월 잠정 (산업부)'], 'done')
+        self.assertEqual(nov['확정 (관세청)'], 'wait')
+        self.assertEqual(nov['1~10일'], 'none')
+        n = X.next_data(p, dt.date(2026, 12, 7))
+        self.assertEqual((n['ym'], n['due']), ('2026-11', '2026-12-15'))
+        late = X.progress(dt.date(2026, 12, 16), conf, pre)
+        self.assertEqual(late[0]['steps'][3]['state'], 'late')       # 15일이 지났는데 확정치 없음
+
+    def test_headline(self):
+        r = {'ym': '2026-11', 'exp': 121.6e9, 'kind': '잠정', 'yoy': 1.0028}
+        self.assertEqual(X.headline(r, ['2015년 이후 최대']), '11월 수출 잠정 1,216억$, 전년비 +100.3% · 2015년 이후 최대')
+
+
+if __name__ == '__main__':
+    unittest.main()
