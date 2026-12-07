@@ -9,3 +9,4 @@ logs/
 # 만들어지는 것(sync·build 가 매번 다시 씀)
 db/*.json
 public/data/
+.publish/

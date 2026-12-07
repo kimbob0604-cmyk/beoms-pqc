@@ -12,7 +12,8 @@ python3 gp.py          # 분기 매출원가·매출총이익: 범스보드 fund
 python3 build.py       # 판정층: 상태·민감도·검증 r·반영 4칸 → public/data/pqc.json
 python3 serve.py       # http://127.0.0.1:8820 (이 컴퓨터에서만, 미리보기 이름 pqc)
 python3 bot.py         # 스톡봇 한 통 미리보기(logs/bot_preview.txt). --send 는 보내고 bot_sent 에 표시 — 지난번 보낸 뒤 새로 바뀐 상태만
-python3 run_weekly.py  # sync → gp --dart --max 3000 → build → exports → bot --send (logs/weekly.log)
+python3 publish.py     # 암호 잠금 배포: 이 저장소 gh-pages (PQC_PASS, 없으면 STUDY_PASS — Study·Consumer·IPO 와 같은 암호). --check · --stage DIR
+python3 run_weekly.py  # sync → gp --dart --max 3000 → build → exports → publish → bot --send (logs/weekly.log)
 python3 -m unittest discover -s tests -t .
 ```
 
@@ -77,4 +78,6 @@ GitHub: kimbob0604-cmyk/beoms-pqc (비공개, db·public/data 는 안 올림).
   (fund.db 만 썼을 때 15분기 표본에선 7 → 24 로 부풀어 보였음 — 짧은 표본의 r 은 믿지 말 것.) 남은 빈 분기는 매주 3,000번씩 이어 받음.
 - C 영향 숫자가 늘 '–' 이던 버그(조건이 w 만 봄) 2026-12-06 고침.
 - 스톡봇(2026-12-07, 계획 결정 4 기본안): 금요일 주간 갱신 끝에 `bot.py --send` 가 '지난번 보낸 뒤 새로 바뀐 상태'만 한 통 — 섹터 동인은 계열 하나에 한 줄(쓰는 칸을 뒤에), 기업은 검증(r ≥ 0.6) 연결만 시총 순 12곳.
-  물가·출하는 달마다 한 번 새 값이 나와서 같은 (계열, 달, 상태)는 다시 안 보냄. 첫 통은 그동안 쌓인 변화라 깁니다(약 2,000자).
+  물가·출하는 달마다 한 번 새 값이 나와서 같은 (계열, 달, 상태)는 다시 안 보냄.
+  메시지 구조(2026-12-07 개편): 한눈에(좋아짐·나빠짐·엇갈림 섹터 이름) → 섹터별(바뀐 칸 한 줄씩, 8섹터) → 기업(검증 연결, 시총 순 8곳). ▲▼ 는 회사에 좋은 쪽, 원가는 '원가'로 표시. 사이트 주소가 열릴 때만 링크.
+- 배포(2026-12-07): 코드는 GitHub kimbob0604-cmyk/beoms-pqc(비공개) main, 잠근 화면은 같은 저장소 gh-pages. 비공개 저장소라 무료 요금제에서 Pages 가 안 켜짐 — 공개로 바꾸거나 화면만 따로 공개 저장소에 올려야 주소가 열림.
