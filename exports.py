@@ -159,6 +159,62 @@ def next_data(prog: List[dict], today: dt.date) -> Optional[dict]:
     return {'ym': ym, 'name': name, 'due': due}
 
 
+# ---------- 2단계: 기저효과 시나리오 ----------
+def season_factors(rows: List[dict], years: int = 3) -> Dict[str, float]:
+    """달별 계절 계수 {'01': f, …}: 최근 years 개 '다 찬 해'의 (그 달 ÷ 그해 월평균) 평균. 평균이 1 이 되게 맞춘다"""
+    by = {r['ym']: r['exp'] for r in rows if r['exp']}
+    full = sorted({ym[:4] for ym in by if all(f'{ym[:4]}-{m:02d}' in by for m in range(1, 13))})[-years:]
+    if not full:
+        return {f'{m:02d}': 1.0 for m in range(1, 13)}
+    f = {}
+    for m in range(1, 13):
+        f[f'{m:02d}'] = sum(by[f'{y}-{m:02d}'] / (sum(by[f'{y}-{k:02d}'] for k in range(1, 13)) / 12) for y in full) / len(full)
+    mean = sum(f.values()) / 12
+    return {k: v / mean for k, v in f.items()}
+
+
+def base_level(rows: List[dict], how: str, fac: Optional[Dict[str, float]] = None, x: float = 0.0) -> Optional[float]:
+    """가정 금액(계절 계수 1 인 달 기준). how: avg3 · last · up(이번 달 × (1 + x)) · 숫자(달러, 직접 입력)
+    fac 가 있으면 고른 달들을 계절 계수로 나눠 '평균적인 달' 금액으로 바꾼다"""
+    have = [r for r in rows if r['exp']]
+    if not have:
+        return None
+    adj = (lambda r: r['exp'] / fac[r['ym'][5:]]) if fac else (lambda r: r['exp'])
+    if how == 'avg3':
+        return sum(adj(r) for r in have[-3:]) / len(have[-3:])
+    if how == 'last':
+        return adj(have[-1])
+    if how == 'up':
+        return adj(have[-1]) * (1 + x)
+    return float(how)
+
+
+def scenario(rows: List[dict], level: float, horizon: int = 12, fac: Optional[Dict[str, float]] = None) -> dict:
+    """마지막 달 다음부터 horizon 달 동안 매달 level(계절 반영이면 level × 계수)이 나온다고 두면
+    → {months:[{ym, exp, yoy}], quarters:[{q, yoy, done}], flip}  flip = 전년비가 처음 마이너스가 되는 달"""
+    by = {r['ym']: r['exp'] for r in rows if r['exp']}
+    last = max(by)
+    out, flip = [], None
+    for k in range(1, horizon + 1):
+        ym = madd(last, k)
+        v = level * (fac[ym[5:]] if fac else 1)
+        by[ym] = v
+        p = by.get(madd(ym, -12))
+        yoy = v / p - 1 if p else None
+        if flip is None and yoy is not None and yoy < 0:
+            flip = ym
+        out.append({'ym': ym, 'exp': v, 'yoy': yoy})
+    qs = []
+    for q in sorted({f"{r['ym'][:4]}Q{(int(r['ym'][5:]) - 1) // 3 + 1}" for r in out}):
+        y, n = int(q[:4]), int(q[5])
+        ms = [f'{y}-{(n - 1) * 3 + i:02d}' for i in (1, 2, 3)]
+        if not all(m in by for m in ms) or not all(madd(m, -12) in by for m in ms):
+            continue
+        cur, prev = sum(by[m] for m in ms), sum(by[madd(m, -12)] for m in ms)
+        qs.append({'q': q, 'yoy': cur / prev - 1, 'done': sum(m <= last for m in ms)})
+    return {'months': out, 'quarters': qs, 'flip': flip}
+
+
 def won(x: Optional[float]) -> str:
     """달러 → '1,216억$'"""
     return '–' if x is None else f'{x / 1e8:,.0f}억$'
@@ -187,6 +243,8 @@ def build(today: dt.date = None) -> dict:
     lc = max(conf) if conf else None
     bal = [r for r in rows if r['ym'] <= (lc or '')]
     bs = streak(bal, lambda r: r['bal'])
+    fac = season_factors(rows)
+    flat = scenario(rows, base_level(rows, 'avg3'))
     return {
         'asof': dt.datetime.now().strftime('%Y-%m-%d %H:%M'), 'start': START,
         'last': {k: last[k] for k in ('ym', 'exp', 'kind', 'yoy', 'avg3')}, 'last_confirmed': lc,
@@ -196,6 +254,7 @@ def build(today: dt.date = None) -> dict:
         'balance': {'ym': lc, 'bal': conf[lc]['exp'] - conf[lc]['imp'] if lc else None,
                     'streak': bs, 'ytd': sum(r['bal'] for r in bal if r['ym'][:4] == (lc or '')[:4] and r['bal'] is not None)},
         'yoy_streak': streak(rows, lambda r: r['yoy']),
+        'season': fac, 'base_avg3': {'flip': flat['flip'], 'quarters': flat['quarters']},
         'src': {'confirmed': '관세청 품목별 수출입(trade_item, HS10 합)', 'prelim': '산업부 수출입 동향 1일 보도(범스 컨슈머 motie)'},
     }
 
@@ -204,7 +263,9 @@ def main():
     out = build()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    print(f"{OUT} — {out['headline']} · 확정 {out['last_confirmed']} · 잠정 대조 {len(out['prelim_check'])}달")
+    b = out['base_avg3']
+    print(f"{OUT} — {out['headline']} · 확정 {out['last_confirmed']} · 잠정 대조 {len(out['prelim_check'])}달 · "
+          f"3개월 평균이 이어지면 전년비 마이너스 {b['flip'] or '12개월 안엔 없음'}")
 
 
 if __name__ == '__main__':

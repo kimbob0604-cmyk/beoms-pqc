@@ -7,6 +7,83 @@
   const mlabel = (ym) => `${ym.slice(2, 4)}.${ym.slice(5)}`;
   const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
   let E, span = 36;
+  let SC = { how: 'avg3', up: 5, custom: null, season: false };
+  try { SC = { ...SC, ...JSON.parse(localStorage.getItem('ex-sc') || '{}') }; } catch (e) {}
+  const madd = (ym, k) => { const i = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + k; return `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`; };
+
+  // exports.py base_level·scenario 와 같은 계산 (가정을 바꾸면 바로 다시)
+  function baseLevel() {
+    const have = E.months, f = SC.season ? E.season : null;
+    const adj = (m) => (f ? m[1] / f[m[0].slice(5)] : m[1]);
+    if (SC.how === 'avg3') return have.slice(-3).reduce((a, m) => a + adj(m), 0) / 3;
+    if (SC.how === 'last') return adj(have.at(-1));
+    if (SC.how === 'up') return adj(have.at(-1)) * (1 + (+SC.up || 0) / 100);
+    return SC.custom ? SC.custom * 1e8 : adj(have.at(-1));
+  }
+  function scenario(level, horizon = 12) {
+    const by = Object.fromEntries(E.months.map((m) => [m[0], m[1]]));
+    const last = E.months.at(-1)[0], f = SC.season ? E.season : null;
+    const months = []; let flip = null;
+    for (let k = 1; k <= horizon; k++) {
+      const ym = madd(last, k), v = level * (f ? f[ym.slice(5)] : 1);
+      by[ym] = v; const p = by[madd(ym, -12)];
+      const yoy = p ? v / p - 1 : null;
+      if (flip == null && yoy != null && yoy < 0) flip = ym;
+      months.push({ ym, exp: v, yoy });
+    }
+    const qs = [...new Set(months.map((m) => `${m.ym.slice(0, 4)}Q${Math.floor((+m.ym.slice(5) - 1) / 3) + 1}`))].flatMap((q) => {
+      const ms = [1, 2, 3].map((i) => `${q.slice(0, 4)}-${String((+q[5] - 1) * 3 + i).padStart(2, '0')}`);
+      if (!ms.every((m) => by[m] && by[madd(m, -12)])) return [];
+      const cur = ms.reduce((a, m) => a + by[m], 0), prev = ms.reduce((a, m) => a + by[madd(m, -12)], 0);
+      return [{ q, yoy: cur / prev - 1, done: ms.filter((m) => m <= last).length }];
+    });
+    return { months, quarters: qs, flip };
+  }
+  function yoyBars(act, sc) {
+    const all = [...act.map((m) => ({ ym: m[0], yoy: m[4], sc: false })), ...sc.map((m) => ({ ...m, sc: true }))].filter((m) => m.yoy != null);
+    const W = 760, H = 200, pl = 46, pr = 12, pt = 16, pb = 24, n = all.length, bw = (W - pl - pr) / n;
+    let lo = Math.min(0, ...all.map((m) => m.yoy)), hi = Math.max(0, ...all.map((m) => m.yoy));
+    const pad = (hi - lo) * 0.1 || 0.1; lo -= pad; hi += pad;
+    const Y = (v) => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb), X = (i) => pl + bw * i + bw / 2;
+    let g = '<defs><pattern id="ex-hatch2" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="currentColor" stroke-width="2.2"/></pattern></defs>';
+    for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4; g += `<line class="grid" x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${pl - 4}" y="${Y(v) + 3}" text-anchor="end">${(v * 100).toFixed(0)}%</text>`; }
+    g += `<line class="zero" x1="${pl}" x2="${W - pr}" y1="${Y(0)}" y2="${Y(0)}"/>`;
+    all.forEach((m, i) => {
+      const y = Y(m.yoy), z = Y(0), col = m.yoy >= 0 ? '#16a34a' : '#dc2626';
+      g += `<rect x="${X(i) - bw * 0.36}" y="${Math.min(y, z)}" width="${bw * 0.72}" height="${Math.abs(z - y)}" style="color:${col}" ${m.sc ? 'fill="url(#ex-hatch2)" stroke="currentColor" stroke-width=".6"' : `fill="${col}" opacity=".6"`}><title>${m.ym}${m.sc ? ' 가정' : ''} 전년비 ${pct(m.yoy)}</title></rect>`;
+      if (i % 2 === 0 || n <= 14) g += `<text x="${X(i)}" y="${H - 7}" text-anchor="middle">${mlabel(m.ym)}</text>`;
+      if (m.sc && m.ym === sc.flip) g += `<text x="${X(i)}" y="${pt - 4}" text-anchor="middle" class="ex-flip">처음 마이너스</text>`;
+    });
+    const k = all.findIndex((m) => m.sc);
+    if (k > 0) g += `<line x1="${X(k) - bw / 2}" x2="${X(k) - bw / 2}" y1="${pt}" y2="${H - pb}" stroke="var(--muted)" stroke-dasharray="2 3"/>`;
+    return `<svg class="ex-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
+  }
+  function scenarioCard() {
+    const L = baseLevel(), r = scenario(L), last = E.months.at(-1)[0];
+    const yymm = (ym) => `${ym.slice(2, 4)}년 ${+ym.slice(5)}월`;
+    const how = { avg3: '3개월 평균', last: '이번 달 금액', up: `이번 달 × (1 ${+SC.up >= 0 ? '+' : '−'} ${Math.abs(+SC.up)}%)`, custom: '직접 입력' }[SC.how];
+    const say = `매달 ${usd(L)}${SC.season ? '(계절 평균 달 기준)' : ''}가 이어지면 전년비는 ${r.flip ? `${yymm(r.flip)}에 처음 마이너스` : '앞으로 12개월 동안 플러스'}`;
+    const q = r.quarters.map((x) => `<tr><td>${x.q.slice(2).replace('Q', '년 ')}분기${x.done ? ` <small class="muted">${x.done}/3달 실제</small>` : ''}</td><td class="n ${x.yoy >= 0 ? 'pos' : 'neg'}">${pct(x.yoy)}</td></tr>`).join('');
+    return `<h4>기저효과 시나리오 <small>${yymm(madd(last, 1))}부터 매달 같은 금액이 나온다고 두면</small></h4>
+      <div class="ex-sc">
+        <span class="seg-f">${[['avg3', '3개월 평균'], ['last', '이번 달'], ['up', '레벨업'], ['custom', '직접 입력']].map(([k, t]) => `<button data-how="${k}" class="${SC.how === k ? 'on' : ''}">${t}</button>`).join('')}</span>
+        ${SC.how === 'up' ? `<label>이번 달 × (1 + <input type="number" step="1" id="ex-up" value="${esc(SC.up)}">%)</label>` : ''}
+        ${SC.how === 'custom' ? `<label>매달 <input type="number" step="10" id="ex-custom" value="${esc(SC.custom ?? Math.round(E.months.at(-1)[1] / 1e8))}"> 억$</label>` : ''}
+        <label class="ex-chk"><input type="checkbox" id="ex-season" ${SC.season ? 'checked' : ''}> 계절성 반영(최근 3년 달별 계수)</label>
+      </div>
+      <p class="ex-say">${esc(say)} <small class="muted">· 가정: ${esc(how)}</small></p>
+      <div class="ex-two ex-two-sc"><div>${yoyBars(E.months.slice(-12), r.months)}<p class="pqc-note">왼쪽 채운 막대 = 실제(지난 12개월), 오른쪽 빗금 = 가정. 금액이 그대로여도 작년 이맘때가 높아지면 전년비는 내려온다 — 증가율보다 레벨이 작년보다 올라와 있는지가 핵심.</p></div>
+        <div><div class="pqc-wrap"><table class="pqc-tbl ex-tbl"><thead><tr><th>분기</th><th class="n">전년비</th></tr></thead><tbody>${q || '<tr><td colspan="2" class="muted">없음</td></tr>'}</tbody></table></div></div></div>`;
+  }
+  function bindScenario() {
+    const save = () => { try { localStorage.setItem('ex-sc', JSON.stringify(SC)); } catch (e) {} };
+    const root = $('#ex-scbox');
+    const redraw = () => { save(); root.innerHTML = scenarioCard(); bindScenario(); };
+    root.querySelectorAll('[data-how]').forEach((b) => b.onclick = () => { SC.how = b.dataset.how; redraw(); });
+    const up = $('#ex-up'); if (up) up.onchange = () => { SC.up = +up.value; redraw(); };
+    const cu = $('#ex-custom'); if (cu) cu.onchange = () => { SC.custom = +cu.value; redraw(); };
+    $('#ex-season').onchange = (e) => { SC.season = e.target.checked; redraw(); };
+  }
 
   function bars(months) {
     const W = 760, H = 230, pl = 54, pr = 46, pt = 10, pb = 24;
@@ -64,6 +141,7 @@
       <h4>월 총수출 <small>막대 억$ (빗금 = 잠정) · 빨간 선 전년비(오른쪽)</small>
         <span class="seg-f ex-span">${[[36, '3년'], [120, '10년'], [999, '전체']].map(([k, t]) => `<button data-span="${k}" class="${k === span ? 'on' : ''}">${t}</button>`).join('')}</span></h4>
       ${bars(months)}
+      <div id="ex-scbox">${scenarioCard()}</div>
       <div class="ex-two">
         <div><h4>잠정 vs 확정 <small>${avgAbs == null ? '' : `평균 차이 ${(avgAbs * 100).toFixed(2)}% · ${chk.length}달`}</small></h4>
           <div class="pqc-wrap"><table class="pqc-tbl ex-tbl"><thead><tr><th>달</th><th class="n">산업부 잠정</th><th class="n">관세청 확정</th><th class="n">차이</th></tr></thead><tbody>
@@ -79,9 +157,12 @@
         <li>잠정치 = 산업부 '○월 수출입 동향' 1일 보도의 총수출. 확정치가 들어오면 확정으로 바꾸고 둘의 차이를 위 표에 쌓는다.</li>
         <li>기록 꼬리표는 ${esc(E.start)} 이후(관세청 API 자료 시작) 기준 — '최대'는 그 뒤 모든 달보다 큼, 'N개월 만에'는 그보다 큰(작은) 마지막 달과의 거리.</li>
         <li>무역수지·수입은 확정치만(산업부 잠정 수입은 아직 안 받음). 1~10일·1~20일 잠정은 5단계에서 받는다.</li>
-        <li>일평균·조업일수, 품목·지역 성적표는 3단계(산업부 PDF 직접 수집), 기저효과 시나리오는 2단계.</li></ul></details>
+        <li>기저효과 시나리오: 마지막 달 다음부터 12개월 동안 매달 같은 금액(가정)을 넣고, 전년비 = 가정 ÷ 1년 전 실제 − 1. 분기 전년비는 이미 나온 달은 실제, 나머지는 가정으로 채운 분기 합 ÷ 1년 전 분기 합 − 1.
+          계절성 반영을 켜면 최근 3개 '다 찬 해'의 달별 계수(그 달 ÷ 그해 월평균의 평균)로 고른 달을 '평균적인 달'로 바꾼 뒤 앞으로의 달에 다시 곱한다. 현재 계수 ${Object.entries(E.season).map(([m, f]) => `${+m}월 ${f.toFixed(2)}`).join(' · ')}.</li>
+        <li>일평균·조업일수, 품목·지역 성적표는 3단계(산업부 PDF 직접 수집).</li></ul></details>
     </div>`;
     $('#export').querySelectorAll('[data-span]').forEach((b) => b.onclick = () => { span = +b.dataset.span; render(); });
+    bindScenario();
   }
 
   async function main() {

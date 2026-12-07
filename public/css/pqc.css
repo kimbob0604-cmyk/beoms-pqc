@@ -82,3 +82,9 @@ a.tolab { font-size: 11px; font-weight: 500; color: var(--accent); cursor: point
 .ex-two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; } .ex-tbl tbody tr { cursor: default; }
 .ex-how { margin-top: 12px; font-size: 12px; color: var(--muted); } .ex-how summary { cursor: pointer; font-weight: 700; } .ex-how ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.7; }
 @media (max-width: 800px) { .ex-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ex-two { grid-template-columns: 1fr; } }
+.ex-sc { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; } .ex-sc .seg-f { margin: 0; }
+.ex-sc input[type=number] { width: 72px; font: inherit; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); }
+.ex-chk { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.ex-say { margin: 8px 0 4px; font-size: 14px; font-weight: 700; }
+.ex-two-sc { grid-template-columns: 3fr 1fr; align-items: start; }
+.ex-svg .ex-flip { fill: #dc2626; font-weight: 700; }

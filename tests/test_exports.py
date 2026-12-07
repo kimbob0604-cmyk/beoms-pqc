@@ -77,5 +77,42 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(X.headline(r, ['2015년 이후 최대']), '11월 수출 잠정 1,216억$, 전년비 +100.3% · 2015년 이후 최대')
 
 
+class ScenarioTest(unittest.TestCase):
+    def test_flat_level_base_effect(self):
+        # 2015 년 매달 100, 2016-01~06 매달 200 → 7월부터 150 이 이어지면
+        rows = X.merge(conf_from([100.0] * 12 + [200.0] * 6), {})
+        r = X.scenario(rows, 150.0, horizon=12)
+        by = {m['ym']: m for m in r['months']}
+        self.assertAlmostEqual(by['2016-07']['yoy'], 0.5)              # 작년 7월 100 대비
+        self.assertAlmostEqual(by['2017-01']['yoy'], -0.25)            # 작년 1월 200 대비 → 처음 마이너스
+        self.assertEqual(r['flip'], '2017-01')
+        q = {x['q']: x for x in r['quarters']}
+        self.assertAlmostEqual(q['2016Q3']['yoy'], 0.5)
+        self.assertEqual(q['2016Q3']['done'], 0)
+        self.assertAlmostEqual(q['2017Q1']['yoy'], -0.25)
+
+    def test_partial_quarter_uses_actual(self):
+        rows = X.merge(conf_from([100.0] * 13), {})                    # 2016-01 까지 실제
+        q = {x['q']: x for x in X.scenario(rows, 130.0, horizon=2)['quarters']}
+        self.assertEqual(q['2016Q1']['done'], 1)
+        self.assertAlmostEqual(q['2016Q1']['yoy'], (100 + 130 + 130) / 300 - 1)
+
+    def test_base_level(self):
+        rows = X.merge(conf_from([90.0, 100.0, 110.0]), {})
+        self.assertAlmostEqual(X.base_level(rows, 'avg3'), 100.0)
+        self.assertAlmostEqual(X.base_level(rows, 'last'), 110.0)
+        self.assertAlmostEqual(X.base_level(rows, 'up', x=0.1), 121.0)
+        self.assertAlmostEqual(X.base_level(rows, '5e10'), 5e10)
+
+    def test_season_factors(self):
+        vals = [(120.0 if m == 11 else 100.0) for _ in range(3) for m in range(12)]   # 12월만 120
+        f = X.season_factors(X.merge(conf_from(vals), {}))
+        self.assertAlmostEqual(sum(f.values()) / 12, 1.0)
+        self.assertGreater(f['12'], f['01'])
+        rows = X.merge(conf_from(vals), {})
+        lvl = X.base_level(rows, 'last', f)                             # 마지막 달(12월 120) → 평균적인 달로
+        self.assertAlmostEqual(lvl * f['12'], 120.0)
+
+
 if __name__ == '__main__':
     unittest.main()
