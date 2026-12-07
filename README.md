@@ -17,6 +17,8 @@ python3 run_weekly.py  # sync → gp --dart --max 3000 → build → exports →
 python3 -m unittest discover -s tests -t .
 ```
 
+화면 배포: https://kimbob0604-cmyk.github.io/beoms-pqc/ (암호 잠금, 금요일 주간 갱신 때 publish.py)
+
 매주 갱신(2026-12-06 켬): `~/Library/LaunchAgents/com.kimbob.beomspqc.weekly.plist` 금 18:30 → run_weekly.py(sync → build), 로그 `logs/weekly.log`.
 맥이 자고 있었으면 깰 때 한 번 돈다. 끄려면 `launchctl unload ~/Library/LaunchAgents/com.kimbob.beomspqc.weekly.plist`
 
@@ -80,4 +82,4 @@ GitHub: kimbob0604-cmyk/beoms-pqc (비공개, db·public/data 는 안 올림).
 - 스톡봇(2026-12-07, 계획 결정 4 기본안): 금요일 주간 갱신 끝에 `bot.py --send` 가 '지난번 보낸 뒤 새로 바뀐 상태'만 한 통 — 섹터 동인은 계열 하나에 한 줄(쓰는 칸을 뒤에), 기업은 검증(r ≥ 0.6) 연결만 시총 순 12곳.
   물가·출하는 달마다 한 번 새 값이 나와서 같은 (계열, 달, 상태)는 다시 안 보냄.
   메시지 구조(2026-12-07 개편): 한눈에(좋아짐·나빠짐·엇갈림 섹터 이름) → 섹터별(바뀐 칸 한 줄씩, 8섹터) → 기업(검증 연결, 시총 순 8곳). ▲▼ 는 회사에 좋은 쪽, 원가는 '원가'로 표시. 사이트 주소가 열릴 때만 링크.
-- 배포(2026-12-07): 코드는 GitHub kimbob0604-cmyk/beoms-pqc(비공개) main, 잠근 화면은 같은 저장소 gh-pages. 비공개 저장소라 무료 요금제에서 Pages 가 안 켜짐 — 공개로 바꾸거나 화면만 따로 공개 저장소에 올려야 주소가 열림.
+- 배포(2026-12-07): 코드는 GitHub kimbob0604-cmyk/beoms-pqc(공개 — 사용자 결정, 컨슈머 방식) main, 잠근 화면은 같은 저장소 gh-pages → https://kimbob0604-cmyk.github.io/beoms-pqc/ (원본 JSON 은 안 올라감, 암호 창). 공개 전 커밋 작성자를 GitHub noreply 로 바꿈 — 이 폴더 git 설정도 noreply.

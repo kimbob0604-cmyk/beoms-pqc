@@ -140,6 +140,8 @@ def ensure_pages(remote: str) -> bool:
         return True
     r = subprocess.run(['gh', 'api', '-X', 'POST', f'repos/{repo}/pages', '-f', f'source[branch]={BRANCH}', '-f', 'source[path]=/'],
                        capture_output=True, text=True, env=gh_env())
+    if r.returncode != 0 and 'already enabled' in (r.stderr + r.stdout):     # 409: 방금 켜졌거나 이미 켜짐
+        return True
     print('GitHub Pages 켬' if r.returncode == 0 else f'GitHub Pages 켜기 실패: {r.stderr.strip()[:200]}')
     return r.returncode == 0
 
