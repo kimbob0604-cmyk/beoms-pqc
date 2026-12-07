@@ -153,7 +153,7 @@ series:
   # ECOS 물가지수에는 선박·항공기·무기가 없다(주문 생산품이라 빠짐) → 조선 P 는 관세청 인도선 단가, 방산 P 는 수출 계약 통화(원/달러)
   ppi_air_pax:   {name: 국제항공여객 생산자물가,   ecos: [404Y016, 50131101AA], unit: "2020=100"}
   ppi_air_cargo: {name: 항공화물 생산자물가,       ecos: [404Y016, 50131103AA], unit: "2020=100"}
-  hs_ship_unit12: {name: 선박 수출 단가(12개월 합, 인도선), hs: ['8901'], what: unit12, unit: "$/kg"}
+  hs_ship_unit12: {name: "선박 수출 단가(12개월 합, 인도선)", hs: ['8901'], what: unit12, unit: "$/kg"}
   x_excavator:   {name: 굴삭기 수출물가,           ecos: [402Y016, 31121201AA, W], unit: "2020=100"}
   x_tractor:     {name: 농업용 트랙터 수출물가,    ecos: [402Y016, 31121101AA, W], unit: "2020=100"}
   hs_arms_usd:   {name: 무기·탄약·전차 수출액,     hs: ['93', '871000'], what: usd, unit: "$"}

@@ -437,6 +437,12 @@ def main():
             if x.get('new') is not None:
                 l[key] = round(x['new'], 3)
                 l['checked'] = '검수'
+            elif isinstance(l['ub'], (int, float)) and l.get(key) is not None and l[key] > l['ub']:
+                l[key] = round(l['ub'], 3)                       # 원문 상한보다 큰 초안은 상한으로 깎음
+                l['checked'] = '상한'
+            elif isinstance(x.get('lb'), (int, float)) and l.get(key) is not None and l[key] < x['lb']:
+                l[key] = round(x['lb'], 3)                       # 하한보다 작은 초안은 하한으로 올림
+                l['checked'] = '하한'
             else:
                 l['checked'] = '미확보'
             if x.get('pass') is True:                            # 원문에서 연동을 확인한 것만 — '못 찾음'(false·null)은 초안을 둠

@@ -15,7 +15,7 @@
   };
   let D, S, CO, F;
   const ORIGIN = { map: '손으로 적은 노출도', co: '회사 매핑 수출', sector: '섹터 동인' };
-  const ck = (l) => (l.checked === '검수' ? ' · 검수' : l.checked === '미확보' ? ' · 초안(원문 없음)' : l.origin === 'map' ? ' · 초안' : '');
+  const ck = (l) => (l.checked === '검수' ? ' · 검수' : l.checked === '상한' ? ' · 원문 상한' : l.checked === '하한' ? ' · 하한' : l.checked === '미확보' ? ' · 초안(원문 없음)' : l.origin === 'map' ? ' · 초안' : '');
   const wtxt = (l) => (l.type === 'C' ? (l.cost != null ? `cost ${l.cost}${ck(l)}` : ORIGIN[l.origin]) : (l.w != null ? `w ${l.w}${ck(l)}` : ORIGIN[l.origin]));
 
   const st = (s) => (s ? `<span class="st s-${s.replace(/\s/g, '')}">${esc(s)}</span>` : '<span class="st">–</span>');
@@ -269,7 +269,7 @@
         : l.type === 'Q' ? `매출 영향 ≈ w ${l.w} × 물량 ${pct(v.yoy3)} = <b>${pct(l.rev)}</b> (영업이익은 공헌이익률을 몰라 안 셈)`
           : l.pass ? `원가 비중 ${l.cost} — 판가에 연동돼 민감도 안 셈` : `영업이익 영향 ≈ −원가 비중 ${l.cost} × 원가 ${pct(v.yoy3)} ÷ OPM ${pct(c.opm, 1)} = <b>${l.sens == null ? '–' : pct(l.sens)}</b>`;
       return `<h4 id="lk-${l.sid}">${l.type} ${TYPE[l.type]} · ${esc(v.name)} ${st(l.state)} ${verd(l)} <a class="tolab" data-lab="${l.sid}" data-co="${c.code}">차트 탭에서 열기</a></h4>
-        <div class="pqc-eq">${eq}<br>${l.basis ? `<span class="muted">노출도 ${l.checked === '검수' ? `검수(초안 ${l.draft} → ${l.type === 'C' ? l.cost : l.w})` : `초안 유지${l.ub != null ? ` · 상한 ${l.ub}` : ''}`}: ${esc(l.basis)}</span><br>` : ''}<span class="muted">${esc(v.src)} · 기준 ${v.last} · 3M YoY ${pct(v.yoy3)} · 가속도 ${v.accel == null ? '–' : pp(v.accel)}</span>${l.px ? `<br><span class="muted">${pxTxt(l.px)}</span> ${pxVd(l.px)}` : ''}</div>
+        <div class="pqc-eq">${eq}<br>${l.basis ? `<span class="muted">노출도 ${l.checked === '검수' ? `검수(초안 ${l.draft} → ${l.type === 'C' ? l.cost : l.w})` : l.checked === '상한' ? `원문 상한으로 깎음(초안 ${l.draft} → ${l.type === 'C' ? l.cost : l.w})` : l.checked === '하한' ? `하한으로 올림(초안 ${l.draft} → ${l.type === 'C' ? l.cost : l.w})` : `초안 유지${l.ub != null ? ` · 상한 ${l.ub}` : ''}`}: ${esc(l.basis)}</span><br>` : ''}<span class="muted">${esc(v.src)} · 기준 ${v.last} · 3M YoY ${pct(v.yoy3)} · 가속도 ${v.accel == null ? '–' : pp(v.accel)}</span>${l.px ? `<br><span class="muted">${pxTxt(l.px)}</span> ${pxVd(l.px)}` : ''}</div>
         <div class="pqc-charts">
           <div class="pqc-chart"><div class="ttl">계열 vs 시총 <span class="lg"><b style="color:${C1}">━</b> ${esc(v.name)}(왼쪽) <b style="color:${C2}">━</b> 시총 조원(오른쪽, 월말)</span></div>
             ${chart([{ pts: prox.map((h) => [h[0], h[1]]), color: C1, axis: 'L' }, { pts: mc.map((m) => [m[0], m[1] / 10000]), color: C2, axis: 'R' }], { fmtL: lvlAx, fmtR: (x) => x.toFixed(x < 10 ? 1 : 0) })}</div>
@@ -517,7 +517,7 @@
       <li><b>영향(근사)</b>: P ≈ w × ΔP ÷ OPM(가격 상승은 거의 전부 이익), C ≈ −원가 비중 × ΔC ÷ OPM, Q 는 매출 영향만. OPM 이 낮으면 크게 나옴 — 방향과 순서를 보는 숫자이고 실적 추정이 아님. 시차(재고·계약)는 검증 r 의 시차로만 봄.</li>
       <li><b>검증</b>: 분기 평균 계열의 YoY(0~2분기 앞섬) vs 분기 매출 YoY(C 는 매출총이익률 전년 대비 변화 — 매출원가가 없는 회사만 영업이익률), 2016년~, 8분기 이상. r ≥ 0.6 검증 · 0.3~0.6 참고 · 그 아래 업황. 관세청 계열은 2023년부터라 표본이 짧음.</li>
       <li><b>반영 4칸</b>: ${D.cns_fy}년 영업이익 컨센 1개월 리비전 × 13주 수익률 − 시장 지수(KOSPI·KOSDAQ).</li>
-      <li><b>노출도</b> w·cost 는 1차 초안(검수 전) — 사업보고서 제품별 매출·원재료 매입으로 바꿀 것. 분기 실적은 범스보드 history.fin(DART) 기준.</li>
+      <li><b>노출도</b> w·cost 는 yaml 초안을 사업보고서 검수값(exposure_review.json)이 덮음 — 검수 · 원문 상한(초안이 원문 상한보다 커서 깎음) · 초안(원문 없음). Q 의 w 는 '연결 매출 중 한국에서 만들어 한국에서 수출한 몫'(해외 법인 생산·판매는 관세청 수출에 안 잡힘). 분기 실적은 범스보드 history.fin(DART) 기준.</li>
       <li>계획: <code>~/Beom's Dashboard/docs/pqc-tracker-plan.md</code> · 연결표: <code>pqc_map.yaml</code></li></ul></div>`;
   }
 
