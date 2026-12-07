@@ -18,6 +18,8 @@
   const ck = (l) => (l.checked === '검수' ? ' · 검수' : l.checked === '상한' ? ' · 원문 상한' : l.checked === '하한' ? ' · 하한' : l.checked === '미확보' ? ' · 초안(원문 없음)' : l.origin === 'map' ? ' · 초안' : '');
   const wtxt = (l) => (l.type === 'C' ? (l.cost != null ? `cost ${l.cost}${ck(l)}` : ORIGIN[l.origin]) : (l.w != null ? `w ${l.w}${ck(l)}` : ORIGIN[l.origin]));
 
+  // ⓘ 계산 기준 — 카드 제목 옆(docs/sejong-style.md 1절). 내용은 그 카드의 식·자료·빈 값 규칙
+  const info = (t) => ` <details class="sj-i"><summary title="계산 기준">ⓘ</summary><div>${t}</div></details>`;
   const st = (s) => (s ? `<span class="st s-${s.replace(/\s/g, '')}">${esc(s)}</span>` : '<span class="st">–</span>');
   const acc = (a) => (a == null ? '' : `<span class="${a > 0 ? 'acc-up' : 'acc-dn'}">${a > 0 ? '▲' : '▼'}${Math.abs(a * 100).toFixed(0)}%p</span>`);
   const ymk = (ym) => +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1;
@@ -46,7 +48,7 @@
     ].map(([a, b, c]) => `<div class="card"><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('');
 
     const ch = D.changes.filter((c) => !c.company).sort((a, b) => a.to.localeCompare(b.to));
-    $('#changes').innerHTML = `<div class="card pqc-card"><h3>이번 달 상태가 바뀐 계열 <small>${ch.length}개 · 누르면 그 계열을 쓰는 섹터</small></h3>
+    $('#changes').innerHTML = `<div class="card pqc-card"><h3>이번 달 상태가 바뀐 계열${info('이번 판정에서 상태가 바뀐 계열(회사별 수출 계열은 빼고 따로 셈). 상태 = 3M YoY 부호 × 가속도 부호 — 바닥 탈출·개선·정점 통과·악화, |3M YoY| 가 잡음 폭 안이면 횡보. 같은 상태가 두 달 이어져야 바뀌므로 실제 꺾임보다 한 달 늦게 잡힘. 이번 주 새로 들어온 달 = 최근 7일 안에 처음 저장된 달(db seen).')} <small>${ch.length}개 · 누르면 그 계열을 쓰는 섹터</small></h3>
       <div class="pqc-chips">${ch.map((c) => `<span data-sid="${c.sid}">${esc(c.name)} ${st(c.from)} → ${st(c.to)} <small class="muted">${c.last}</small></span>`).join('') || '<span class="muted">없음</span>'}</div>
       ${D.new_data.length ? `<p class="pqc-note">이번 주 새로 들어온 달: ${[...new Map(D.new_data.map((x) => [x.sid, x])).values()].map((x) => `${esc(x.name)} ${D.new_data.filter((y) => y.sid === x.sid).map((y) => y.ym).join('·')}`).join(' / ')}</p>` : ''}</div>`;
     $('#changes').querySelectorAll('[data-sid]').forEach((el) => el.onclick = () => {
@@ -67,7 +69,7 @@
     const rows = D.sectors.map((s) => `<tr data-sec="${esc(s.name)}"><td><b>${esc(s.name)}</b>
       <small>${CO.filter((c) => c.sector === s.name).map((c) => esc(c.name)).join(' · ')}</small></td>
       ${'PQC'.split('').map((t) => `<td>${cell(s[t].main, t)}</td>`).join('')}<td><small>${esc(s.note)}</small></td></tr>`).join('');
-    $('#sectors').innerHTML = `<div class="card pqc-card"><h3>섹터 계기판 <small>칸 = 대표 계열의 상태 · 3개월 YoY · 가속도(C 는 하락을 ▲로) · 기준월</small></h3>
+    $('#sectors').innerHTML = `<div class="card pqc-card"><h3>섹터 계기판${info('섹터마다 P·Q·C 칸에 대표 계열 하나(섹터 기업들의 검증 r 중앙값이 가장 큰 계열이 앞, pqc_map.yaml). 숫자 = 3M YoY(최근 3개월 합 ÷ 1년 전 같은 3개월 합 − 1). ▲▼ = 가속도(이번 3M YoY − 3개월 전 3M YoY), C 는 부호를 뒤집어 원가가 덜 오르거나 내리면 ▲. 이번 달 신호 = 한 달만 나온 새 상태(다음 달에도 같으면 바뀜). 원천 없음 = 그 칸에 맞는 공개 월간 계열을 못 찾음. 누르면 섹터의 모든 계열·기업.')} <small>칸 = 대표 계열의 상태 · 3개월 YoY · 가속도(C 는 하락을 ▲로) · 기준월</small></h3>
       <div class="pqc-wrap"><table class="pqc-tbl"><thead><tr><th>섹터</th><th>P 가격</th><th>Q 물량</th><th>C 원가</th><th>한계</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="pqc-note">C 칸의 상태는 원가를 거꾸로 본 것 — '바닥 탈출'은 원가가 아직 오르지만 오름폭이 줄어드는 국면, '개선'은 원가가 내려가고 내림폭이 커지는 국면.</p></div>`;
     $('#sectors').querySelectorAll('tr[data-sec]').forEach((tr) => tr.onclick = () => showSector(tr.dataset.sec));
@@ -107,7 +109,7 @@
       const n = listN[t];
       const rows = D.lists[t].slice(0, n).map((r) => { const c = CO.find((x) => x.code === r.code); return row(c, linkOf(c, r.link)); }).join('');
       const more = D.lists[t].length > n ? `<button class="more" data-more="${t}">${D.lists[t].length - n}곳 더 보기</button>` : '';
-      return `<div class="card pqc-card"><h3>${title[t]} <small>${D.lists[t].length}곳 · 검증 → 참고 → 업황 순, 그 안은 시총 순 · ${sub[t]} · 섹터 동인 연결은 r ≥ 0.3 일 때만</small></h3>
+      return `<div class="card pqc-card"><h3>${title[t]}${info(`좋은 상태(바닥 탈출·개선)인 ${t} 연결이 하나라도 있는 회사. 연결이 여럿이면 검증 등급 → 영향 크기 순으로 하나만 보여 줌. 정렬: 검증(r ≥ 0.6) → 참고(0.3~0.6) → 업황 → 표본 부족, 같은 등급은 시총 순. 섹터 동인으로 붙은 연결은 검증·참고일 때만 셈. ${sub[t]} — w·cost 는 사업보고서 검수값(없으면 초안), OPM 은 최근 4분기. 반영 4칸 = 컨센 1M 리비전 부호 × 13주 − 시장 부호.`)} <small>${D.lists[t].length}곳 · 검증 → 참고 → 업황 순, 그 안은 시총 순 · ${sub[t]} · 섹터 동인 연결은 r ≥ 0.3 일 때만</small></h3>
         <div class="pqc-wrap"><table class="pqc-tbl">${THEAD}<tbody>${rows || '<tr><td colspan="10" class="muted">없음</td></tr>'}</tbody></table></div>${more}</div>`;
     }).join('')}</div>`;
     $('#lists').querySelectorAll('[data-more]').forEach((b) => b.onclick = () => { listN[b.dataset.more] += 50; lists(); });
@@ -128,7 +130,7 @@
     const key = { mcap: (c) => -(c.mcap || 0), r: (c) => -best(c), rev: (c) => -(c.cns.rev1m ?? -9), rel: (c) => -(c.rel13 ?? -9) }[allSort];
     cos = cos.slice().sort((a, b) => key(a) - key(b));
     const stt = (c, t) => { const ls = c.links.filter((l) => l.type === t).slice(0, 3); return ls.length ? ls.map((l) => `${st(l.state)}<small>${esc(S[l.sid].name)} · ${l.verdict}${l.r != null ? ` ${l.r.toFixed(2)}` : ''}</small>`).join('') : '<span class="muted">–</span>'; };
-    $('#all').innerHTML = `<div class="card pqc-card"><h3>기업 전체 <small>${CO.length}곳(손으로 적은 ${CO.filter((c) => c.origin === 'map').length} + KBJ 수출 매핑 ${CO.filter((c) => c.origin === 'kbj').length}, 시총 제한 없음${D.dropped_noprice ? ` · 시세 없는 ${D.dropped_noprice}곳 뺌` : ''}) · 노출도 w·cost 는 1차 초안 · 칸마다 3개까지</small></h3>
+    $('#all').innerHTML = `<div class="card pqc-card"><h3>기업 전체${info(`손으로 노출도를 적은 회사 + KBJ 수출 매핑 회사(시총 제한 없음, 시세가 없는 곳만 뺌). P·Q·C 칸 = 회사 연결 중 앞의 3개 상태와 검증 등급·r. OPM·GPM = 최근 4분기 합(연결 우선, 범스보드 history.fin + DART). 컨센 1M = ${D.cns_fy}년 영업이익 컨센의 1개월 변화(${D.cns_date}). 13주 − 시장 = 13주 수익률 − KOSPI·KOSDAQ 13주. 검증 r 높은 순은 회사 연결 중 가장 큰 r 로 정렬.`)} <small>${CO.length}곳(손으로 적은 ${CO.filter((c) => c.origin === 'map').length} + KBJ 수출 매핑 ${CO.filter((c) => c.origin === 'kbj').length}, 시총 제한 없음${D.dropped_noprice ? ` · 시세 없는 ${D.dropped_noprice}곳 뺌` : ''}) · 노출도 w·cost 는 1차 초안 · 칸마다 3개까지</small></h3>
       <div class="seg-f"><input id="allq" placeholder="이름·코드·KBJ 업종" value="${esc(allQ)}">
         <select id="alls">${[['mcap', '시총 순'], ['r', '검증 r 높은 순'], ['rev', '컨센 1M 높은 순'], ['rel', '13주 − 시장 높은 순']].map(([k, n]) => `<option value="${k}" ${k === allSort ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="seg-f">${secs.map((s) => `<button class="${s === secFilter ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}${s !== '전체' ? ` ${cnt[s]}` : ''}</button>`).join('')}</div>
@@ -149,7 +151,7 @@
     const base = Object.values(S).filter((v) => !D.hidden.includes(v.sid) && !v.company);
     const kinds = ['전체', ...new Set(base.map((v) => v.kind))];
     const vs = base.filter((v) => serKind === '전체' || v.kind === serKind).sort((a, b) => a.kind.localeCompare(b.kind) || a.sid.localeCompare(b.sid));
-    $('#series').innerHTML = `<div class="card pqc-card"><h3>계열 전체 <small>${base.length}개(회사별 수출 계열 ${Object.values(S).filter((v) => v.company).length}개는 기업 상세·차트에서) · 누르면 차트</small></h3>
+    $('#series').innerHTML = `<div class="card pqc-card"><h3>계열 전체${info('db/pqc.db 의 월 값(sync.py 가 매주 받음). YoY(1M) = 이번 달 ÷ 1년 전 같은 달 − 1, YoY(3M) = 3개월 합끼리 비교, 스프레드(정제마진 등)는 차이 ÷ 3년 평균 절댓값, 재고 사이클은 출하 YoY − 재고 YoY. 가속도 = 이번 3M YoY − 3개월 전. 3년 백분위 = 최근 36개월 3M YoY 중 지금 자리(0 최저 · 100 최고). 원천 칸 = 처음 달부터.')} <small>${base.length}개(회사별 수출 계열 ${Object.values(S).filter((v) => v.company).length}개는 기업 상세·차트에서) · 누르면 차트</small></h3>
       <div class="seg-f">${kinds.map((k) => `<button class="${k === serKind ? 'on' : ''}" data-k="${esc(k)}">${esc(k)}${k !== '전체' ? ` ${base.filter((v) => v.kind === k).length}` : ''}</button>`).join('')}</div><div class="pqc-wrap"><table class="pqc-tbl">
       <thead><tr><th>계열</th><th class="n">최근</th><th class="n">YoY(1M)</th><th class="n">YoY(3M)</th><th class="n">가속도</th><th>상태</th><th class="n">3년 백분위</th><th>원천</th></tr></thead><tbody>
       ${vs.map((v) => `<tr data-ser="${v.sid}"><td><b>${esc(v.name)}</b><small>${v.sid}</small></td><td class="n">${fmtVal(v)}<small>${v.last}</small></td>
@@ -219,9 +221,9 @@
 
   function seriesCharts(v, extra = '') {
     const sh = v.hist.map((h) => [h[0], h[3]]);
-    return `<div class="pqc-chart"><div class="ttl">${esc(v.name)} 수준 <span class="lg">${esc(v.unit)} · 최근 11년 · 배경 = 상태</span> <a class="tolab" data-lab="${v.sid}">차트 탭에서 열기</a></div>
+    return `<div class="pqc-chart"><div class="ttl">${esc(v.name)} 수준${info('월 값, 최근 11년. 배경색 = 그 달 상태(하늘 바닥 탈출 · 초록 개선 · 주황 정점 통과 · 빨강 악화, 없음 = 횡보).')} <span class="lg">${esc(v.unit)} · 최근 11년 · 배경 = 상태</span> <a class="tolab" data-lab="${v.sid}">차트 탭에서 열기</a></div>
         ${chart([{ pts: v.hist.map((h) => [h[0], h[1]]), color: C1, axis: 'L' }], { fmtL: lvlAx, shade: sh })}</div>
-      <div class="pqc-chart"><div class="ttl">${v.level ? '출하 YoY − 재고 YoY' : '3개월 YoY'} <span class="lg">${v.spread && !v.level ? '스프레드: 차이 ÷ 3년 평균' : ''}${extra}</span></div>
+      <div class="pqc-chart"><div class="ttl">${v.level ? '출하 YoY − 재고 YoY' : '3개월 YoY'}${info('3M YoY = 최근 3개월 합 ÷ 1년 전 같은 3개월 합 − 1. 재고 사이클은 출하 3M YoY − 재고 3M YoY, 스프레드는 차이 ÷ 3년 평균 절댓값. 0 위·아래와 기울기(가속도)로 상태를 정함.')} <span class="lg">${v.spread && !v.level ? '스프레드: 차이 ÷ 3년 평균' : ''}${extra}</span></div>
         ${chart([{ pts: v.hist.map((h) => [h[0], h[2]]), color: C1, axis: 'L' }], { fmtL: pctAx, zero: true, shade: sh })}</div>`;
   }
 
@@ -236,7 +238,7 @@
   function showSeries(sid) {
     const v = S[sid];
     const users = CO.filter((c) => c.links.some((l) => l.sid === sid));
-    open(`<h3>${esc(v.name)} <small>${esc(v.src)} · ${v.start}~${v.last}</small></h3>
+    open(`<h3>${esc(v.name)}${info('3M YoY·가속도·상태 정의는 계산 방식 탭. 잡음 폭 = 최근 5년 3M YoY 표준편차의 15%(최소 1%) — 그 안이면 횡보. 차트 배경색 = 그 달 상태(하늘 바닥 탈출 · 초록 개선 · 주황 정점 통과 · 빨강 악화). 아래 표 = 이 계열을 쓰는 모든 기업 연결.')} <small>${esc(v.src)} · ${v.start}~${v.last}</small></h3>
       <dl class="pqc-dl"><div><dt>최근</dt><dd>${fmtVal(v)}</dd></div><div><dt>3M YoY</dt><dd>${pct(v.yoy3)}</dd></div><div><dt>가속도</dt><dd>${v.accel == null ? '–' : pp(v.accel)}</dd></div>
       <div><dt>상태</dt><dd>${st(v.state)}</dd></div><div><dt>잡음 폭</dt><dd>±${(v.band * 100).toFixed(1)}%</dd></div></dl>
       <div class="pqc-charts">${seriesCharts(v)}</div>
@@ -246,7 +248,7 @@
     const s = D.sectors.find((x) => x.name === name);
     const ids = [...new Set([...s.P.ids, ...s.Q.ids, ...s.C.ids])];
     const cos = CO.filter((c) => c.sector === name);
-    open(`<h3>${esc(name)} <small>${esc(s.note)}</small></h3>
+    open(`<h3>${esc(name)}${info('섹터 P·Q·C 칸에 걸린 계열 전부, 칸마다 첫 번째가 계기판 대표. 아래 표 = 이 섹터 기업의 모든 연결(손으로 적은 노출도 · 회사 매핑 수출 · 섹터 동인).')} <small>${esc(s.note)}</small></h3>
       ${ids.map((sid) => { const t = 'PQC'.split('').find((k) => s[k].ids.includes(sid)); return `<h4>${t} ${TYPE[t]} · ${esc(S[sid].name)} ${st(S[sid].state)} <small>${esc(S[sid].src)}</small></h4><div class="pqc-charts">${seriesCharts(S[sid])}</div>`; }).join('')}
       <h4>기업</h4><div class="pqc-wrap"><table class="pqc-tbl">${THEAD}<tbody>${cos.flatMap((c) => c.links.map((l) => row(c, l))).join('')}</tbody></table></div>`);
   }
@@ -271,15 +273,15 @@
       return `<h4 id="lk-${l.sid}">${l.type} ${TYPE[l.type]} · ${esc(v.name)} ${st(l.state)} ${verd(l)} <a class="tolab" data-lab="${l.sid}" data-co="${c.code}">차트 탭에서 열기</a></h4>
         <div class="pqc-eq">${eq}<br>${l.basis ? `<span class="muted">노출도 ${l.checked === '검수' ? `검수(초안 ${l.draft} → ${l.type === 'C' ? l.cost : l.w})` : l.checked === '상한' ? `원문 상한으로 깎음(초안 ${l.draft} → ${l.type === 'C' ? l.cost : l.w})` : l.checked === '하한' ? `하한으로 올림(초안 ${l.draft} → ${l.type === 'C' ? l.cost : l.w})` : `초안 유지${l.ub != null ? ` · 상한 ${l.ub}` : ''}`}: ${esc(l.basis)}</span><br>` : ''}<span class="muted">${esc(v.src)} · 기준 ${v.last} · 3M YoY ${pct(v.yoy3)} · 가속도 ${v.accel == null ? '–' : pp(v.accel)}</span>${l.px ? `<br><span class="muted">${pxTxt(l.px)}</span> ${pxVd(l.px)}` : ''}</div>
         <div class="pqc-charts">
-          <div class="pqc-chart"><div class="ttl">계열 vs 시총 <span class="lg"><b style="color:${C1}">━</b> ${esc(v.name)}(왼쪽) <b style="color:${C2}">━</b> 시총 조원(오른쪽, 월말)</span></div>
+          <div class="pqc-chart"><div class="ttl">계열 vs 시총${info('계열 수준(왼쪽)과 월말 시총(오른쪽, 조원). 시총 자료가 있는 달부터. 두 축이 달라 높이·교차보다 방향을 봄.')} <span class="lg"><b style="color:${C1}">━</b> ${esc(v.name)}(왼쪽) <b style="color:${C2}">━</b> 시총 조원(오른쪽, 월말)</span></div>
             ${chart([{ pts: prox.map((h) => [h[0], h[1]]), color: C1, axis: 'L' }, { pts: mc.map((m) => [m[0], m[1] / 10000]), color: C2, axis: 'R' }], { fmtL: lvlAx, fmtR: (x) => x.toFixed(x < 10 ? 1 : 0) })}</div>
-          <div class="pqc-chart"><div class="ttl">${l.type === 'C' ? `원가 YoY 거꾸로 vs ${l.tgt === 'GPM' ? '매출총이익률' : '영업이익률'} 변화` : '계열 YoY vs 분기 매출 YoY'} <span class="lg"><b style="color:${C1}">━</b> 계열 3M YoY${l.type === 'C' ? ' × (−1)' : ''} <b style="color:${C3}">▮</b> ${l.type === 'C' ? `${l.tgt === 'GPM' ? 'GPM' : 'OPM'} 전년 대비(%p)` : '분기 매출 YoY'}(오른쪽)</span></div>
+          <div class="pqc-chart"><div class="ttl">${l.type === 'C' ? `원가 YoY 거꾸로 vs ${l.tgt === 'GPM' ? '매출총이익률' : '영업이익률'} 변화` : '계열 YoY vs 분기 매출 YoY'}${info('선 = 계열 3M YoY(C 는 −1 곱함), 막대 = 분기 매출 전년비(C 는 매출총이익률·영업이익률 전년 대비 %p). 검증 r = 분기 평균 계열 YoY 를 0~2분기 앞당겨 이 막대와 맞댄 피어슨 r(2016년~, 8분기 이상, 세 시차 중 최대라 약간 후함).')} <span class="lg"><b style="color:${C1}">━</b> 계열 3M YoY${l.type === 'C' ? ' × (−1)' : ''} <b style="color:${C3}">▮</b> ${l.type === 'C' ? `${l.tgt === 'GPM' ? 'GPM' : 'OPM'} 전년 대비(%p)` : '분기 매출 YoY'}(오른쪽)</span></div>
             ${chart([{ pts: prox.map((h) => [h[0], h[2] == null ? null : inv * h[2]]), color: C1, axis: 'L' }, { pts: target, color: C3, axis: 'R', bars: true }], { fmtL: pctAx, fmtR: pctAx, zero: true })}</div>
-          ${l.px ? `<div class="pqc-chart"><div class="ttl">계열 YoY(${l.px.lag}달 뒤로 밂) vs 시총 12개월 변화 <span class="lg"><b style="color:${C1}">━</b> 계열 3M YoY${l.type === 'C' ? ' × (−1)' : ''} <b style="color:${C2}">━</b> 시총 12M(오른쪽)</span></div>
+          ${l.px ? `<div class="pqc-chart"><div class="ttl">계열 YoY(${l.px.lag}달 뒤로 밂) vs 시총 12개월 변화${info('주가 상관에서 고른 시차만큼 계열 YoY 를 뒤로 밀어 월말 시총의 12개월 변화와 겹침. 판정 기준은 주가 상관 탭.')} <span class="lg"><b style="color:${C1}">━</b> 계열 3M YoY${l.type === 'C' ? ' × (−1)' : ''} <b style="color:${C2}">━</b> 시총 12M(오른쪽)</span></div>
             ${chart([{ pts: prox.map((h) => [ymAdd(h[0], l.px.lag), h[2] == null ? null : inv * h[2]]), color: C1, axis: 'L' }, { pts: chg12(mc), color: C2, axis: 'R' }], { fmtL: pctAx, fmtR: pctAx, zero: true })}</div>` : ''}
         </div>`;
     }).join('');
-    open(`<h3>${esc(c.name)} <small>${c.code} · ${esc(c.sector)} · ${c.market || ''}</small></h3>
+    open(`<h3>${esc(c.name)}${info(`시총 = ${D.price_date} 종가. OPM·GPM = 최근 4분기 합(연결 우선, DART 로 이은 분기는 괄호). 컨센 = ${D.cns_fy}년 영업이익, 1M = 1개월 전 대비. 13주 − 시장 = 13주 수익률 − 소속 시장 지수. 반영 4칸 = 컨센 1M 부호 × 13주 − 시장 부호. 아래 '계열로 먼저 보기'는 분기 추정에 쓴 계열(직선 r 최대), 그 아래는 연결마다 영향 식·검증 차트.`)} <small>${c.code} · ${esc(c.sector)} · ${c.market || ''}</small></h3>
       <dl class="pqc-dl"><div><dt>시총(${D.price_date})</dt><dd>${cap(c.mcap)}</dd></div><div><dt>OPM 최근 4분기</dt><dd>${c.opm == null ? '–' : pct(c.opm, 1)} <small class="muted">${c.fs === 'CFS' ? '연결' : '별도'} · ~${c.last_q}${c.filled_q && c.filled_q.length ? ` (${c.filled_q.join('·')} 는 DART 보고서로 이음)` : ''}</small></dd></div>
       <div><dt>GPM 최근 4분기</dt><dd>${c.gpm == null ? '–' : pct(c.gpm, 1)} <small class="muted">${c.gpm == null ? '매출원가 없음(성격별 손익)·아직 못 받음' : (c.gp_basis === 'S' ? '별도' : '연결')}</small></dd></div>
       <div><dt>${c.cns.fy} 영업이익 컨센</dt><dd>${c.cns.now == null ? '–' : cap(c.cns.now)} <small class="${sgn(c.cns.rev1m)}">1M ${pct(c.cns.rev1m, 1)}</small></dd></div>
@@ -313,7 +315,7 @@
         <td class="n"><b>${h.r.toFixed(2)}</b><small>${h.lag}달 앞섬 · ${h.n}달</small></td>
         <td class="n">${h.r1.toFixed(2)} / ${h.r2.toFixed(2)}</td><td class="n">${h.p == null ? '–' : h.p.toFixed(3)}</td><td>${pxVd(h)}</td></tr>`;
     }).join('');
-    $('#px').innerHTML = `<div class="card pqc-card"><h3>주가와 같이 움직인 연결 <small>연결 ${D.px_tested.toLocaleString()}개 검사 · r ≥ 0.6 ${D.px_hits.length}개 · 네 기준 통과 ${nOk}개</small></h3>
+    $('#px').innerHTML = `<div class="card pqc-card"><h3>주가와 같이 움직인 연결${info('검사 대상 = 월말 시총이 48달 이상인 회사의 모든 연결. 계열 3M YoY(C 는 −1 곱함)를 0~6달 앞당겨 시총 12개월 변화와 피어슨 r — 가장 큰 시차를 고름. 통과 네 기준: r ≥ 0.6 · 앞/뒤 절반 각각 ≥ 0.4 · 순환 이동 p &lt; 0.05 · 60달 이상. 시장 전체 움직임은 빼지 않음(2026-12-06 결정) — 시장과 같이 오른 계열도 걸림.')} <small>연결 ${D.px_tested.toLocaleString()}개 검사 · r ≥ 0.6 ${D.px_hits.length}개 · 네 기준 통과 ${nOk}개</small></h3>
       <p class="pqc-note">계열 3M YoY(C 는 거꾸로)를 0~6달 앞당겨 시총 12개월 변화와 맞댐(2016년~, 월말). 통과 = r ≥ 0.6 · 앞/뒤 절반 모두 ≥ 0.4 · 우연 확률 p &lt; 0.05 · 60달 이상.
         p 는 시총 계열을 24달 이상 통째로 밀어 같은 계산을 되풀이했을 때 이만큼 r 이 나오는 비율(겹치는 12개월 창이라 실제 독립 표본은 n/12 정도, 시차 7개 중 최대를 고른 것까지 반영).
         상관이고 인과가 아니며, 판단 재료임.</p>
@@ -333,15 +335,15 @@
     const kinds = sv.kinds.map((k) => `<tr><td><b>${esc(k.kind)}</b></td><td class="n">${k.n}</td><td class="n">${k.latest}</td><td class="n">${k.median}</td><td class="n">${k.oldest}</td></tr>`).join('');
     const tl = sv.trade_log.map((t) => `<tr><td>${esc(t.at)}</td><td>${t.what === 'item:all' ? '품목별(HS10 전 품목)' : '시군구(회사 공장 지역)'}</td><td>${esc(t.start)} ~ ${esc(t.end)}</td><td class="n">${(t.rows || 0).toLocaleString()}</td><td class="n">${(t.changed || 0).toLocaleString()}</td></tr>`).join('');
     const spot = sv.spot.length ? `${sv.spot.filter((x) => x.same === 1).length}/${sv.spot.length} 같음 (${esc(sv.spot[0].at)})` : '아직 안 돌림';
-    $('#checks').innerHTML = `<div class="card pqc-card"><h3>원천끼리 맞대기 <small>같은 것을 다른 원천으로 잰 두 계열의 3M YoY 상관(시차 0~3달 중 최대, 2010년~) · r ≥ 0.7 맞음 · 0.4~0.7 대체로 · 그 아래 어긋남 · 누르면 차트</small></h3>
+    $('#checks').innerHTML = `<div class="card pqc-card"><h3>원천끼리 맞대기${info('같은 것을 다른 원천으로 잰 두 계열(수입물가 ↔ 선물 × 원달러, 수출물가 ↔ 관세청 단가 × 원달러, KOSIS ↔ 관세청 수출량 등). 두 3M YoY 를 시차 0~3달로 밀며 피어슨 r 최대, 2010년~ 겹치는 달. r ≥ 0.7 맞음 · 0.4~0.7 대체로 · 그 아래 어긋남, 정의 다름 = 처음부터 다른 것을 재는 짝(원천 오류 아님). 3년 중앙 차이 = 최근 36개월 두 YoY 차이의 중앙값 — 한쪽이 늘 높게 나오는지 봄.')} <small>같은 것을 다른 원천으로 잰 두 계열의 3M YoY 상관(시차 0~3달 중 최대, 2010년~) · r ≥ 0.7 맞음 · 0.4~0.7 대체로 · 그 아래 어긋남 · 누르면 차트</small></h3>
       <div class="pqc-wrap"><table class="pqc-tbl"><thead><tr><th>맞대기</th><th>판정</th><th class="n">r</th><th class="n">최근 3M YoY (A / B)</th><th class="n">3년 중앙 차이</th></tr></thead><tbody>${ck}</tbody></table></div>
       <div id="ckchart"></div>
       <p class="pqc-note">'정의 다름'은 두 계열이 애초에 다른 것을 재는 짝(원천 오류로 세지 않음) — 예: 화장품 수출물가는 같은 제품 가격, 관세청 $/kg 은 마스크팩·세럼·럭셔리 구성이 섞인 값이라 한은 금액·물량지수와 맞대는 쪽으로 바꿈(2026-12-06).<br>수입물가(원화)와 선물 × 원달러는 계약 시차·품질 차이로 1~2달 어긋나는 게 정상. 수출물가와 관세청 단가는 품목 구성이 달라 수준보다 방향을 봄. 판정이 '어긋남'이면 그 계열은 섹터 칸에서 근거로 쓰기 전에 다시 볼 것.</p></div>
     <div class="pqc-two">
-      <div class="card pqc-card"><h3>원천별 신선도 <small>마지막 실행 ${esc(sv.run || '–')}${sv.fails.length ? ` · <span class="neg">실패 ${sv.fails.length}</span>` : ' · 실패 0'}</small></h3>
+      <div class="card pqc-card"><h3>원천별 신선도${info('원천 종류마다 계열 수와 마지막 달 — 가장 최근 · 중앙 · 가장 늦은. 늦은 계열은 원천 발표가 늦거나 받기가 실패한 것. 실패 = 마지막 sync 에서 못 받은 계열과 오류 문구.')} <small>마지막 실행 ${esc(sv.run || '–')}${sv.fails.length ? ` · <span class="neg">실패 ${sv.fails.length}</span>` : ' · 실패 0'}</small></h3>
         <div class="pqc-wrap"><table class="pqc-tbl"><thead><tr><th>원천</th><th class="n">계열</th><th class="n">가장 최근</th><th class="n">중앙</th><th class="n">가장 늦은</th></tr></thead><tbody>${kinds}</tbody></table></div>
         ${sv.fails.length ? `<p class="pqc-note neg">${sv.fails.map((f) => `${esc(f.sid)}: ${esc(f.msg)}`).join('<br>')}</p>` : ''}</div>
-      <div class="card pqc-card"><h3>관세청 = TRASS <small>매주 최근 14개월을 다시 받아 정정분을 덮어씀</small></h3>
+      <div class="card pqc-card"><h3>관세청 = TRASS${info('관세청 수출입 API(수리일 기준) 값이 TRASS 화면과 같음을 2026-12-06 손으로 대조. 매주 sync 가 최근 14개월을 다시 받아 정정된 값을 덮어씀 — 정정 칸이 값이 바뀐 줄 수. 시군구(회사 공장 지역) 금액은 천$ 단위. KBJ 저장값은 정정을 반영하지 않아 최대 0.9% 다름.')} <small>매주 최근 14개월을 다시 받아 정정분을 덮어씀</small></h3>
         <p class="pqc-note">품목별 HS10 ${sv.trade_cov.start}~${sv.trade_cov.end} · ${(sv.trade_cov.hs || 0).toLocaleString()}품목 · ${(sv.trade_cov.rows || 0).toLocaleString()}줄 / 시군구 ${sv.sgg_cov.start || '–'}~${sv.sgg_cov.end || '–'} · ${sv.sgg_cov.pairs || 0}쌍 · ${(sv.sgg_cov.rows || 0).toLocaleString()}줄 · 원천 API 다시 받아 대조: ${spot}</p>
         <div class="pqc-wrap"><table class="pqc-tbl"><thead><tr><th>받은 때</th><th>무엇</th><th>기간</th><th class="n">줄</th><th class="n">정정(값 바뀜)</th></tr></thead><tbody>${tl || '<tr><td colspan="5" class="muted">없음</td></tr>'}</tbody></table></div>
         <div class="pqc-wrap"><table class="pqc-tbl"><thead><tr><th>2026-12-06 손 대조</th><th>TRASS ↔ API</th><th>KBJ 저장값</th></tr></thead><tbody>${sv.trass.map((t) => `<tr><td>${esc(t.what)}</td><td>${esc(t.trass_api)}</td><td>${esc(t.kbj)}</td></tr>`).join('')}</tbody></table></div></div>
@@ -415,7 +417,7 @@
       ['정제마진 vs S-Oil 영업이익률', [{ id: 's_crack', tf: 'lvl', ax: 'L' }, { id: 'fin:010950:opm', tf: 'lvl', ax: 'R', bars: true }]],
     ].filter(([, ps]) => ps.every((p) => opts.some((o) => o.id === p.id)));
     const cycles = Object.values(S).filter((v) => v.level && v.cycle);
-    $('#lab').innerHTML = `<div class="card pqc-card"><h3>차트 <small>계열·시총·분기 실적을 4개까지 겹쳐 봄 · 변환·시차·축·기간을 바꾸면 다시 그림 · 마우스를 올리면 값</small></h3>
+    $('#lab').innerHTML = `<div class="card pqc-card"><h3>차트${info('계열·월말 시총·분기 실적(매출·영업이익·OPM 등)을 4개까지 겹침. 변환: 수준 · 지수(시작 = 100) · YoY 1M · YoY 3M · 가속도 · 전월비. 시차 n = 그 계열을 n달 뒤로 밀어 그림(앞서는지 보기). 왼쪽·오른쪽 축은 범위를 따로 잡음. 분기 실적은 분기 마지막 달에 찍음. 산점도는 같은 달 두 값, 최근 24개가 진함.')} <small>계열·시총·분기 실적을 4개까지 겹쳐 봄 · 변환·시차·축·기간을 바꾸면 다시 그림 · 마우스를 올리면 값</small></h3>
       <div class="seg-f"><input id="labq" list="labopts" placeholder="계열·기업 이름으로 찾아 넣기 (예: DRAM, 삼양식품 시총, 구리)" style="min-width:340px">
         <datalist id="labopts">${opts.map((o) => `<option value="${esc(o.label)}">`).join('')}</datalist>
         <span class="muted small">기간</span>${[[36, '3년'], [60, '5년'], [120, '10년'], [0, '전체']].map(([k, n]) => `<button class="${range === k && mode === 'line' ? 'on' : ''}" data-rg="${k}">${n}</button>`).join('')}
