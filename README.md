@@ -18,6 +18,12 @@ python3 -m unittest discover -s tests -t .
 매주 갱신(2026-12-06 켬): `~/Library/LaunchAgents/com.kimbob.beomspqc.weekly.plist` 금 18:30 → run_weekly.py(sync → build), 로그 `logs/weekly.log`.
 맥이 자고 있었으면 깰 때 한 번 돈다. 끄려면 `launchctl unload ~/Library/LaunchAgents/com.kimbob.beomspqc.weekly.plist`
 
+## 수출 탭 (2026-12-07, docs/export-plan.md)
+범스매크로에 만들려던 총수출 탭을 여기로 옮김. `exports.py` → `public/data/export.json`, 화면 `public/js/export.js`.
+1단계 월 총수출(관세청 trade_item 합 확정 + 산업부 1일 잠정)·기록 꼬리표·자료 진행·잠정 대조·무역수지, 2단계 기저효과 시나리오(가정 조절).
+남은 것: 3 품목·지역 성적표(산업부 PDF 직접) · 4 수출 전년비 → 합산 OPM · 5 10일·20일 잠정치.
+GitHub: kimbob0604-cmyk/beoms-pqc (비공개, db·public/data 는 안 올림).
+
 ## 3층
 
 | 층 | 파일 | 하는 일 |

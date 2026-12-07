@@ -14,6 +14,8 @@ PQC 가 이미 관세청 품목 수출(trade_item, 2015-01~, HS10 전체)을 매
 
 ## 단계 (단계마다 커밋)
 
+진행: 0·1·2 끝(2026-12-07, a0fca98 · 87feba5 · dce2784). 다음 3.
+
 0. **GitHub** — 비공개 저장소 beoms-pqc. db/·public/data/·.env·logs/ 는 계속 제외(.gitignore).
 1. **수출 탭 첫 칸** — `exports.py` → `public/data/export.json`, 화면 `public/js/export.js`, 탭 '수출'.
    - 맨 위 한 문장: "11월 수출 잠정 1,216억$, 전년비 +100% · 같은 달 기준 역대 최대"
