@@ -38,7 +38,7 @@ URL = f'https://kimbob0604-cmyk.github.io/{SITE_REPO}/'
 SALT = ROOT / 'lock_salt.txt'
 ITER = 250_000
 CHECK = b'beoms-pqc-ok'
-OWN_ASSETS = ('css/pqc.css', 'js/pqc.js', 'js/export.js', 'js/lock.js')
+OWN_ASSETS = ('css/pqc.css', 'js/pqc.js', 'js/nowcast.js', 'js/export.js', 'js/lock.js')
 DASH_ASSETS = ('css/app.css',)
 # 이 폴더 data → 배포본 이름 (잠가서 <이름>.enc)
 FILES = {'pqc.json': 'pqc.json', 'series.json': 'series.json', 'export.json': 'export.json'}

@@ -287,7 +287,12 @@
       <div><dt>반영</dt><dd>${quad(c)}</dd></div></dl>
       <p class="pqc-note">노출도 근거: ${c.review ? `사업보고서 검수 — ${esc(c.review)}` : esc(c.src)}. 검증은 2016년~ 분기, 계열이 0~2분기 앞선다고 보고 r 이 가장 큰 시차(세 시차 중 고른 값이라 약간 후하게 나옴).
         ${c.origin === 'kbj' || c.kbj_sector ? `KBJ 수출 매핑: 업종 ${esc(c.kbj_sector)} · 가중 흐름 ${c.kbj_flows}개${c.kbj_sgg ? ' · 공장 지역(시군구) 흐름 있음' : ' · 전국 품목 흐름만(회사 몫 아님)'}${c.kbj_reviewed ? ' · KBJ 검수 통과' : ''}.` : ''}</p>
+      ${window.PQCX ? window.PQCX.company(c, S, F, D) : ''}
       ${blocks}`);
+    if (window.PQCX) {
+      const re = (sid) => { const el = document.getElementById(`sj-${c.code}`); if (!el) return; el.outerHTML = window.PQCX.company(c, S, F, D, sid); window.PQCX.bindCompany(document.getElementById(`sj-${c.code}`), re); };
+      window.PQCX.bindCompany($('#detail'), re);
+    }
     if (focus) setTimeout(() => document.getElementById(`lk-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
   }
 
@@ -532,6 +537,7 @@
       v.hist = f.hist.filter((h) => h[0] >= (f.yoy3[0]?.[0] || '0')).map((h) => [h[0], h[1], y[h[0]] ?? null, z[h[0]] ?? null]);
     }
     head(); sectors(); lists(); all(); pxList(); seriesTable(); lab(); checks(); method();
+    if (window.PQCX) window.PQCX.render(D, F, S, (code) => showCompany(code));
     bindLab(document);
     $('#msg').remove();
     const th = $('#theme');

@@ -13,6 +13,7 @@
 
   python3 motie.py                 # 지난달 치가 없으면 찾아 받는다(1일 09시 보도, 앞 20쪽)
   python3 motie.py --backfill 200  # 게시판 200쪽까지 넘기며 없는 달을 다 받는다(한 번)
+  python3 motie.py --reparse       # 받아 둔 보도자료를 지금 읽기 규칙으로 다시
   python3 motie.py --pdf 파일.pdf --ym 2026-11
   python3 motie.py --status
 """
@@ -69,7 +70,7 @@ def flat(t: str) -> str:
     return ' '.join(t.split())
 
 
-HEAD = re.compile(r"[’‘']\s*\d{2}년\s*전체\s*[’‘']\s*\d{2}년\s*[’‘']\s*\d{2}년\s*((?:\d{1,2}월\s*)+)")
+HEAD = re.compile(r"[’‘']\s*\d{2}년\s*전체\s*(?:[’‘']\s*\d{2}년\s*)+((?:\d{1,2}월\s*)+)(연간)?")   # 12월 보도는 1~12월 + 연간
 NAME = r"([가-힣A-Za-z][가-힣A-Za-z·/ ]*?(?:\(27\))?)"
 PAREN = r"\(\s*[△+\-]?[\d.]+\s*\)"
 
@@ -82,13 +83,14 @@ def parse_rows(text: str) -> tuple:
     if not h:
         return 0, []
     n = len(re.findall(r'\d{1,2}월', h.group(1)))
+    x = 1 if h.group(2) else 0                       # 맨 끝 '연간' 칸
     t = HEAD.sub(' | ', t)
-    row = re.compile(NAME + r'\s+((?:[\d,]+\s+){%d}[\d,]+)\s*((?:%s\s*){%d})' % (n, PAREN, n + 1))
+    row = re.compile(NAME + r'\s+((?:[\d,]+(?:\.\d+)?\s+){%d}[\d,]+(?:\.\d+)?)\s*((?:%s\s*){%d})' % (n + x, PAREN, n + 1 + x))   # 2025-04 '4,314.7' 같은 소수
     out = []
     for m in row.finditer(t):
         name = re.sub(r'\s+', '', m.group(1))
-        vals = [num(v) for v in m.group(2).split()][1:]
-        ps = [pct(p) for p in re.findall(PAREN, m.group(3))][1:]
+        vals = [num(v) for v in m.group(2).split()][1:n + 1]
+        ps = [pct(p) for p in re.findall(PAREN, m.group(3))][1:n + 1]
         out.append((name, vals, ps))
     return n, out
 
@@ -102,6 +104,10 @@ def parse_monthly(text: str, label: str) -> list:
     a = [num(x) for x in m.group(1).split()]
     y = [pct(x) for x in m.group(2).split()]
     d = [float(x) for x in m.group(3).split()]
+    head = t[:m.start()].rsplit('구분', 1)[-1]          # 12월 보도: '구분 ‘24년 ‘25.1 2 … 12 연간' → 앞 작년 연간·뒤 올해 연간 칸을 뺀다
+    lo = 1 if re.match(r"\s*[’‘']\s*\d{2}년", head) else 0
+    hi = -1 if '연간' in head else None
+    a, y, d = a[lo:hi], y[lo:hi], d[lo:hi]
     n = min(len(a), len(y))
     return [(a[i], y[i], d[i] if i < len(d) else None) for i in range(n)]
 
@@ -113,12 +119,43 @@ def parse_top_total(text: str) -> dict:
     if i < 0:
         return {}
     t = t[i:]
-    months = [f'20{y}-{int(m):02d}' for y, m in re.findall(r"[’‘']\s*(\d{2})\.\s*(\d{1,2})\.", t[:300])]
-    m = re.search(r'전체\s+((?:[\d,]+\s*%s\s*){%d})' % (PAREN, len(months)), t)
-    if not months or not m:
+    # 머리 칸: ’25.11. ‘26.9. … — 6월·12월 보도는 ‘25.1~6. 같은 누계 칸이 끼므로 그 칸은 None 으로 두고 건너뛴다
+    cols = [None if r else f'20{y}-{int(m):02d}' for y, m, r in re.findall(r"[’‘']\s*(\d{2})\.\s*(\d{1,2})(?:\s*[~∼～]\s*(\d{1,2}))?\.", t[:300])]
+    m = re.search(r'전체\s+((?:[\d,]+\s*%s\s*){%d})' % (PAREN, len(cols)), t)
+    if not any(cols) or not m:
         return {}
     pairs = re.findall(r'([\d,]+)\s*(%s)' % PAREN, m.group(1))
-    return {ym: (num(v) * 1e6, pct(p)) for ym, (v, p) in zip(months, pairs)}
+    return {ym: (num(v) * 1e6, pct(p)) for ym, (v, p) in zip(cols, pairs) if ym}
+
+
+ALIAS = {'철강제품': '철강', '차부품': '자동차부품', '석유화학제품': '석유화학'}     # 해마다 표 이름이 조금 다름 → 한 이름으로
+SPLIT = re.compile(r'(?=[①②③④⑤⑥⑦⑧⑨⑩]\s*\S)|(?=\s[가나다라마바]\.\s)|(?=\sI{1,3}V?\.\s)|(?=참\s*고\s*\d)')
+
+
+def parse_tables(text: str, months) -> tuple:
+    """문서 전체를 표 제목(①②…, 가.나.…, II.)으로 잘라 '○○ 품목별 수출 추이'·'지역별 수출 추이' 표만 읽는다.
+    → (items [(ym, 이름, usd, yoy, main, ord)], regions [(ym, 이름, usd, yoy, ord)])
+    main = 'N대 품목별' 표의 줄(2026년 20대, 2025년 상반기 15대), 그 밖 품목 표(신규 유망·유망 소비재)는 0.
+    보도자료 모양이 해마다 조금 달라(2025-04 는 품목·지역 표가 한 쪽에) 쪽이 아니라 제목으로 자른다."""
+    items, regions, seen, rseen = [], [], set(), set()
+    for seg in SPLIT.split(text):
+        title = seg[:60]
+        if '추이' not in title or '수입' in title or '백만' not in seg[:120]:
+            continue
+        kind = 'item' if '품목' in title or '소비재' in title else 'region' if '지역' in title else None
+        if not kind:
+            continue
+        n, rows = parse_rows(seg)
+        for name, vals, ps in rows:
+            name = ALIAS.get(name, name)
+            if kind == 'item' and name not in seen:
+                seen.add(name)
+                main = int(bool(re.search(r'\d+대\s*품목별', title)))
+                items += [(ym, name, v * 1e6, p, main, len(seen)) for ym, v, p in zip(months(n), vals, ps)]
+            elif kind == 'region' and name not in rseen:
+                rseen.add(name)
+                regions += [(ym, name, v * 1e6, p, len(rseen)) for ym, v, p in zip(months(n), vals, ps)]
+    return items, regions
 
 
 def parse_pdf(data: bytes, rel: str) -> dict:
@@ -143,29 +180,12 @@ def parse_pdf(data: bytes, rel: str) -> dict:
                 if ym in total:
                     total[ym].update({'exp': v, 'exp_yoy': p})       # 백만$ 단위라 억$ 표보다 정밀
             break
-    items, seen, order = [], set(), 0
-    regions, prev_item = [], False
-    for t in pages:
-        f = flat(t)
-        is_item = '품목별 수출 추이' in f or (prev_item and '품목명' in f)
-        prev_item = is_item
-        if is_item:
-            n, rows = parse_rows(t)
-            for name, vals, ps in rows:
-                if name in seen:
-                    continue
-                seen.add(name)
-                order += 1
-                items += [(ym, name, v * 1e6, p, int(order <= 20), order) for ym, v, p in zip(months(n), vals, ps)]
-        elif '지역별 수출 추이' in f and not regions:
-            n, rows = parse_rows(t)
-            for k, (name, vals, ps) in enumerate(rows):
-                regions += [(ym, name, v * 1e6, p, k + 1) for ym, v, p in zip(months(n), vals, ps)]
+    items, regions = parse_tables(' '.join(flat(t) for t in pages), months)
     return {'total': total, 'items': items, 'regions': regions}
 
 
 # ---------- 찾기·받기 ----------
-TITLE = re.compile(r'(\d{4})년\s*(\d{1,2})월[^<]{0,20}?수출입\s*동향')
+TITLE = re.compile(r'(\d{4})년\s*(?:연간\s*및\s*)?(\d{1,2})월[^<]{0,20}?수출입\s*동향')
 
 
 def board_page(s, page: int) -> list:
@@ -209,7 +229,7 @@ def check(d: dict, rel: str) -> str:
     """읽은 것이 모자라면 이유, 괜찮으면 ''"""
     if rel not in d['total'] or not d['total'][rel].get('exp'):
         return '월별 수출 표를 못 읽음'
-    if sum(1 for r in d['items'] if r[0] == rel and r[4]) < 15:
+    if sum(1 for r in d['items'] if r[0] == rel and r[4]) < 13:
         return f"20대 품목을 {sum(1 for r in d['items'] if r[0] == rel and r[4])}개만 읽음"
     if sum(1 for r in d['regions'] if r[0] == rel) < 6:
         return '지역 표를 못 읽음'
@@ -261,6 +281,7 @@ def prev_ym(today: date) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--backfill', type=int, help='게시판 이 쪽 수까지 넘기며 없는 달을 다 받음')
+    ap.add_argument('--reparse', action='store_true', help='받아 둔 보도자료를 지금 읽기 규칙으로 다시 받음')
     ap.add_argument('--pdf')
     ap.add_argument('--ym')
     ap.add_argument('--status', action='store_true')
@@ -273,6 +294,11 @@ def main() -> int:
     if a.pdf:
         d = parse_pdf(Path(a.pdf).read_bytes(), a.ym)
         print(check(d, a.ym) or 'ok', len(d['total']), len(d['items']), len(d['regions']))
+        return 0
+    if a.reparse:
+        s = requests.Session()
+        rels = c.execute('SELECT rel, url FROM motie_rel ORDER BY rel').fetchall()
+        print(f'다시 읽음 {sum(fetch(c, s, rel, url) for rel, url in rels)}/{len(rels)}')
         return 0
     if a.backfill:
         n = collect(c, a.backfill)

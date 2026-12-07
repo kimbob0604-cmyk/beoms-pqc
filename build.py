@@ -20,6 +20,7 @@ from collections import defaultdict
 import yaml
 
 import dash
+import nowcast as NC
 import pqcmap
 
 GOOD = ('바닥 탈출', '개선')
@@ -380,6 +381,39 @@ def sources_view(pcon, S, views):
                 {'what': '시군구 회사 지역 2025-10~2026-09 겹치는 36,628칸', 'trass_api': 'API 직접', 'kbj': '99.3% 같음 · 다른 266칸은 2026-07~09(정정 미반영)'}]}
 
 
+def nowcast_view(pcon, ncs, actual, companies):
+    """분기 추정판(docs/sejong-style.md 3절): 가장 많은 회사가 걸린 분기 하나로 분포·상하위·합계, 기록·상향하향·적중"""
+    if not ncs:
+        return None
+    qn = defaultdict(int)
+    for r in ncs:
+        if r.get('est') is not None:
+            qn[r['q']] += 1
+    if not qn:
+        return None
+    q = max(qn, key=lambda k: (qn[k], k))
+    rows = [r for r in ncs if r['q'] == q and r.get('est') is not None]
+    ok = [r for r in rows if not r['range_out']]
+    NC.save(pcon, rows)
+    rev = NC.revisions(pcon, rows)
+    acc = NC.accuracy(pcon, actual)
+    back = [b for r in ncs if r['q'] == q for b in r.get('back', [])]    # 이번 판에 든 회사만
+    mc = {c['code']: c['mcap'] or 0 for c in companies}
+    by = lambda key, rv: [r['code'] for r in sorted(ok, key=key, reverse=rv)]
+    months = sorted({m for r in rows for m in r['have']})
+    return {
+        'q': q, 'n': len(rows), 'n_ok': len(ok), 'n_out': len(rows) - len(ok), 'up': sum(r['yoy'] >= 0 for r in ok),
+        'buckets': [sum(NC.bucket(r['yoy']) == i for r in ok) for i in range(len(NC.BUCKETS))],
+        'base_sum': sum(r['base'] for r in ok), 'est_sum': sum(r['est'] for r in ok),
+        'top': by(lambda r: r['yoy'], True)[:5], 'bot': by(lambda r: r['yoy'], False)[:5],
+        'by_mcap': [r['code'] for r in sorted(rows, key=lambda r: -mc.get(r['code'], 0))],
+        'months_hist': {m: sum(m in r['have'] for r in rows) for m in months},
+        'rev': rev, 'acc': acc,
+        'back': {'n': len(back), 'hit': (sum(b['hit'] for b in back) / len(back)) if back else None,
+                 'err_med': st.median(b['err'] for b in back) if back else None, 'qs': sorted({b['q'] for b in back})},
+    }
+
+
 def main():
     mp = pqcmap.load()
     S = dict(mp['series'])
@@ -477,6 +511,7 @@ def main():
     bench = {'KOSPI': index_13w(mcon, 'kospi'), 'KOSDAQ': index_13w(mcon, 'kosdaq')}
 
     companies, fin, dropped = [], {}, []
+    ncs, sigs, actual = [], [], {}
     for c in base.values():
         code = c['code']
         p = dcon.execute('select name, market, mcap from price_daily where date=? and code=?', (pd_last, code)).fetchone()
@@ -546,6 +581,13 @@ def main():
         quad = None
         if rev1m is not None and rel is not None:
             quad = ('q4' if rel > 0 else 'q2') if rev1m > 0 else ('q3' if rel > 0 else 'q1')
+        rev_q = {k: qf[k]['sales'] for k in qs}
+        nc = NC.for_company(links, views, rev_q, vals)
+        if nc:
+            nc['code'] = code
+            ncs.append(nc)
+        sigs += [{**x, 'code': code} for x in NC.signals(links, views, vals, mcm, madd(TODAY.strftime('%Y-%m'), -4))]
+        actual[code] = rev_q
         cm = c.get('kbj') or {}
         companies.append({
             'code': code, 'name': c['name'], 'sector': c['sector'], 'src': c.get('src', ''), 'market': mkt, 'origin': c['origin'],
@@ -553,7 +595,7 @@ def main():
             'mcap': p['mcap'] if p else None, 'opm': opm, 'gpm': gpm, 'gp_basis': gb if gpm_q else None, 'fs': fs,
             'last_q': qs[-1] if qs else None, 'filled_q': filled, 'review': c.get('review'),
             'cns': {'fy': fy, 'now': ct['now'] if ct else None, 'rev1m': rev1m, 'rev1w': rev1w},
-            'ret13': r13, 'rel13': rel, 'quad': quad, 'links': links,
+            'ret13': r13, 'rel13': rel, 'quad': quad, 'links': links, 'now': nc,
         })
         fin[code] = {
             'sales_q': [[k, round(qf[k]['sales'], 1), None if k not in sales_yoy else round(sales_yoy[k], 4),
@@ -586,6 +628,13 @@ def main():
                for s, v in views.items() if v['changed'] and not S[s].get('hidden')]
     new_data = sorted({(s, m) for s, v in views.items() for m in v['new']})
     checks = checks_view(mp, vals)
+    nowcast = nowcast_view(pcon, ncs, actual, companies)
+    one = {}
+    for x in sigs:                                   # 회사마다 시그널별로 r 이 가장 큰 연결 하나
+        k = (x['sig'], x['code'])
+        if k not in one or x['r'] > one[k]['r']:
+            one[k] = x
+    signals = [{'id': k, **NC.SIG[k], 'rows': sorted([x for x in one.values() if x['sig'] == k], key=lambda x: x['mc3'])} for k in NC.SIG]
     sources = sources_view(pcon, S, views)
     pcon.close()
 
@@ -600,6 +649,7 @@ def main():
         'sectors': sectors, 'companies': companies, 'lists': lists, 'changes': changes,
         'new_data': [{'sid': s, 'ym': m, 'name': S[s]['name']} for s, m in new_data],
         'checks': checks, 'sources': sources, 'dropped_noprice': len(dropped), 'px_hits': px_hits, 'px_tested': px_tested,
+        'nowcast': nowcast, 'signals': signals,
     }
     full = {'series': {sid: {'hist': [[m, round(vals[sid][m], 6)] for m in sorted(vals[sid])],
                              'yoy3': [[h[0], h[2]] for h in v['hist']], 'state': [[h[0], h[3]] for h in v['hist']]}
