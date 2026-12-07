@@ -159,6 +159,120 @@ def scorecard(pcon, table: str, key: str, total: Optional[float]) -> dict:
             'months': len({m for s in ser.values() for m in s})}
 
 
+# ---------- 4단계: 수출 전년비 → 합산 영업이익률 ----------
+SEMI_SECTORS = ('메모리', '반도체 소재·부품', '반도체 장비')
+SEMI_CODES = ('005930', '000660')          # 삼성전자·SK하이닉스 — 이익 대부분이 반도체
+SEMI_HS4 = ('8541', '8542')                # 반도체 빼고 볼 때 총수출에서 뺄 HS (다이오드·트랜지스터, 집적회로)
+R_SHOW = 0.6                               # 이 상관 밑이면 추정 숫자를 흐리게(참고)
+
+
+def qkey(ym: str) -> str:
+    return f"{ym[:4]}Q{(int(ym[5:7]) - 1) // 3 + 1}"
+
+
+def qprev(q: str) -> str:
+    return f'{int(q[:4]) - 1}{q[4:]}'
+
+
+def quarter_yoy(monthly: Dict[str, float]) -> Dict[str, dict]:
+    """월 값 → 분기 전년비 {q: {yoy, months}}. 덜 찬 분기는 들어온 달끼리만 1년 전 같은 달과 비교"""
+    by = {}
+    for ym, v in monthly.items():
+        by.setdefault(qkey(ym), []).append(ym)
+    out = {}
+    for q, ms in by.items():
+        prev = [madd(m, -12) for m in ms]
+        if all(m in monthly for m in prev):
+            out[q] = {'yoy': sum(monthly[m] for m in ms) / sum(monthly[m] for m in prev) - 1, 'months': len(ms)}
+    return out
+
+
+def opm_panel(fin: Dict[str, Dict[str, dict]], skip=(), min_n: int = 100) -> Dict[str, dict]:
+    """기업별 분기 {sales, op}(억원) → 분기 합산 {opm, n, sales}. 그 분기를 낸 곳만 더한다(min_n 곳 이상인 분기만)"""
+    out = {}
+    for q in sorted({q for f in fin.values() for q in f}):
+        rows = [f[q] for c, f in fin.items() if c not in skip and q in f]
+        sales = sum(r['sales'] for r in rows)
+        if len(rows) >= min_n and sales > 0:
+            out[q] = {'opm': sum(r['op'] for r in rows) / sales, 'n': len(rows), 'sales': sales}
+    return out
+
+
+def ols(xs: List[float], ys: List[float]) -> Optional[dict]:
+    n = len(xs)
+    if n < 8:
+        return None
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    syy = sum((y - my) ** 2 for y in ys)
+    if sxx == 0 or syy == 0:
+        return None
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    return {'a': my - sxy / sxx * mx, 'b': sxy / sxx, 'r': sxy / (sxx * syy) ** 0.5, 'n': n}
+
+
+def opm_model(panel: Dict[str, dict], xq: Dict[str, dict], kind: str, start: str = '2016Q1') -> Optional[dict]:
+    """kind 'level': OPM = a + b × 수출 전년비 / 'delta': OPM − 1년 전 OPM = a + b × 수출 전년비.
+    실적이 나온 분기(완전한 3개월 수출)로 맞추고, 실적이 없는 가장 최근 분기를 추정. 직전 분기는 그 분기를 빼고 맞춘 식으로 다시 맞혀 오차를 본다"""
+    def y_of(q):
+        if q not in panel:
+            return None
+        if kind == 'level':
+            return panel[q]['opm']
+        return panel[q]['opm'] - panel[qprev(q)]['opm'] if qprev(q) in panel else None
+    done = [q for q in sorted(panel) if q >= start and q in xq and xq[q]['months'] == 3 and y_of(q) is not None]
+    f = ols([xq[q]['yoy'] for q in done], [y_of(q) for q in done])
+    if not f:
+        return None
+    base = lambda q: 0.0 if kind == 'level' else panel.get(qprev(q), {}).get('opm')
+    pts = [[q, round(xq[q]['yoy'], 5), round(y_of(q), 5), round(panel[q]['opm'], 5)] for q in done]
+    out = {'kind': kind, **{k: round(v, 5) if isinstance(v, float) else v for k, v in f.items()}, 'pts': pts, 'start': done[0], 'end': done[-1]}
+    last = done[-1]
+    g = ols([xq[q]['yoy'] for q in done[:-1]], [y_of(q) for q in done[:-1]])
+    if g and base(last) is not None:
+        pred = base(last) + g['a'] + g['b'] * xq[last]['yoy']
+        out['last'] = {'q': last, 'pred': pred, 'act': panel[last]['opm'], 'err': pred - panel[last]['opm']}
+    todo = [q for q in sorted(xq) if q > last and q not in panel]
+    if todo and base(todo[0]) is not None:
+        q = todo[0]
+        xs = [p[1] for p in pts]
+        out['est'] = {'q': q, 'x': xq[q]['yoy'], 'months': xq[q]['months'], 'opm': base(q) + f['a'] + f['b'] * xq[q]['yoy'],
+                      'prev': panel.get(qprev(q), {}).get('opm'), 'outside': not (min(xs) <= xq[q]['yoy'] <= max(xs)), 'xmax': max(xs)}
+    errs = []                                           # 최근 8분기 한 분기 앞 맞히기(그 분기 전 자료로만 맞춤)
+    for i in range(max(8, len(done) - 8), len(done)):
+        q = done[i]
+        h = ols([xq[k]['yoy'] for k in done[:i]], [y_of(k) for k in done[:i]])
+        if h and base(q) is not None:
+            errs.append(abs(base(q) + h['a'] + h['b'] * xq[q]['yoy'] - panel[q]['opm']))
+    out['mae8'] = sum(errs) / len(errs) if errs else None
+    return out
+
+
+def opm_view(rows: List[dict], pcon, cos_path: Path = None) -> dict:
+    """PQC 기업(public/data/pqc.json, 시세 있는 곳) 합산 영업이익률 × 총수출 분기 전년비 → {all, ex_semi}"""
+    import build                                        # 분기 재무 읽기(history.fin, 연결 우선)를 같이 쓴다
+    cos_path = cos_path or ROOT / 'public' / 'data' / 'pqc.json'
+    if not cos_path.exists():
+        return {}
+    cos = json.loads(cos_path.read_text(encoding='utf-8'))['companies']
+    h = dash.dash_db('history.db')
+    fin = {}
+    for c in cos:
+        q, _ = build.quarterly_fin(h, c['code'])
+        fin[c['code']] = {k: v for k, v in q.items() if 'sales' in v and 'op' in v and v['sales'] > 0}
+    h.close()
+    semi_cos = {c['code'] for c in cos if c['sector'] in SEMI_SECTORS} | set(SEMI_CODES)
+    tot = {r['ym']: r['exp'] for r in rows if r['exp']}
+    conf_ym = {r['ym'] for r in rows if r['kind'] == '확정'}
+    semi = dict(pcon.execute('SELECT ym, SUM(exp_usd) FROM trade_item WHERE substr(hs,1,4) IN (%s) GROUP BY ym'
+                             % ','.join('?' * len(SEMI_HS4)), SEMI_HS4).fetchall())
+    ex = {ym: tot[ym] - semi[ym] for ym in tot if ym in conf_ym and ym in semi}     # 잠정 달은 HS 반도체가 없어 뺌
+    out = {'universe': len(fin), 'semi_cos': len(semi_cos), 'r_show': R_SHOW}
+    for key, panel, xq in (('all', opm_panel(fin), quarter_yoy(tot)), ('ex_semi', opm_panel(fin, semi_cos), quarter_yoy(ex))):
+        out[key] = {k: opm_model(panel, xq, k) for k in ('level', 'delta')}
+    return out
+
+
 # ---------- 계산 ----------
 def merge(conf: Dict[str, dict], pre: Dict[str, dict]) -> List[dict]:
     """START 부터 마지막 달까지 [{ym, exp, imp, kind, yoy, avg3, bal}] — 확정이 있으면 확정, 없으면 잠정"""
@@ -353,6 +467,7 @@ def build(today: dt.date = None) -> dict:
     flat = scenario(rows, base_level(rows, 'avg3'))
     items = scorecard(pcon, 'motie_item', 'item', pre.get(last['ym'], {}).get('exp') or last['exp'])
     regions = scorecard(pcon, 'motie_region', 'region', pre.get(last['ym'], {}).get('exp') or last['exp'])
+    opm = opm_view(rows, pcon)
     pcon.close()
     head = headline(last, tags)
     if items.get('rel') == last['ym']:
@@ -369,7 +484,7 @@ def build(today: dt.date = None) -> dict:
         'yoy_streak': streak(rows, lambda r: r['yoy']),
         'season': fac, 'base_avg3': {'flip': flat['flip'], 'quarters': flat['quarters']},
         'prelim_bal': {'ym': last['ym'], 'bal': pb['exp'] - pb['imp']} if last['kind'] == '잠정' and pb.get('imp') else None,
-        'daily': daily_view(latest), 'items': items, 'regions': regions,
+        'daily': daily_view(latest), 'items': items, 'regions': regions, 'opm': opm,
         'src': {'confirmed': '관세청 품목별 수출입(trade_item, HS10 합)',
                 'prelim': '산업부 수출입 동향 1일 보도' + ('' if pre_m else '(범스 컨슈머 motie)')},
     }

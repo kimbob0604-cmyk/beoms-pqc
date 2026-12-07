@@ -129,3 +129,7 @@ a.tolab { font-size: 11px; font-weight: 500; color: var(--accent); cursor: point
 .pqc-card > h3 .sj-i, .pqc-detail h3 .sj-i, .pqc-chart .ttl .sj-i { display: inline-block; font-size: 13px; font-weight: 500; }
 .pqc-card > h3 .sj-i[open] > div, .pqc-detail h3 .sj-i[open] > div { top: 26px; max-width: 760px; font-weight: 500; }
 .pqc-chart .ttl .sj-i[open] > div { font-weight: 500; }
+.ex-two-op { grid-template-columns: 1.2fr 1fr; align-items: start; }
+.ex-kpis-op { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 10px; }
+.ex-weak { opacity: .5; } .ex-warn { color: #b45309; font-weight: 700; }
+.ex-svg .ex-lab { fill: var(--sub); font-weight: 700; }

@@ -32,7 +32,8 @@ python3 -m unittest discover -s tests -t .
 범스매크로에 만들려던 총수출 탭을 여기로 옮김. `exports.py` → `public/data/export.json`, 화면 `public/js/export.js`.
 1단계 월 총수출(관세청 trade_item 합 확정 + 산업부 1일 잠정)·기록 꼬리표·자료 진행·잠정 대조·무역수지, 2단계 기저효과 시나리오(가정 조절),
 3단계 산업부 PDF 직접 수집(`motie.py`) → 20대 품목·지역 성적표·일평균·조업일수·잠정 수지. 매일 `run_daily.py`(launchd daily).
-남은 것: 4 수출 전년비 → 합산 OPM · 5 10일·20일 잠정치.
+4단계 수출 전년비 → PQC 기업 합산 영업이익률(수준·전년 차이 두 식, 직전 분기 오차·최근 8분기 오차).
+남은 것: 5 10일·20일 잠정치.
 GitHub: kimbob0604-cmyk/beoms-pqc (비공개, db·public/data 는 안 올림).
 
 ## 3층

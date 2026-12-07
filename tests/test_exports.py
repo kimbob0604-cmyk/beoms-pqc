@@ -114,5 +114,34 @@ class ScenarioTest(unittest.TestCase):
         self.assertAlmostEqual(lvl * f['12'], 120.0)
 
 
+class OpmTest(unittest.TestCase):
+    def test_quarter_yoy_partial(self):
+        m = {X.madd('2025-01', i): 100.0 for i in range(12)}
+        m.update({'2026-01': 130.0, '2026-02': 150.0})
+        q = X.quarter_yoy(m)
+        self.assertEqual(q['2026Q1']['months'], 2)
+        self.assertAlmostEqual(q['2026Q1']['yoy'], 0.4)                  # (130+150) ÷ (100+100) − 1
+
+    def test_panel_and_models(self):
+        # OPM = 5% + 0.2 × 수출 전년비 가 정확히 맞는 가짜 자료 (기업 두 곳, min_n=2)
+        qs = [f'{2015 + i // 4}Q{i % 4 + 1}' for i in range(24)]
+        xs = {q: {'yoy': (i % 7 - 3) / 10, 'months': 3} for i, q in enumerate(qs)}
+        fin = {c: {q: {'sales': 100.0, 'op': 100.0 * (0.05 + 0.2 * xs[q]['yoy'])} for q in qs} for c in ('A', 'B')}
+        panel = X.opm_panel(fin, min_n=2)
+        self.assertAlmostEqual(panel['2016Q1']['opm'], 0.05 + 0.2 * xs['2016Q1']['yoy'])
+        self.assertEqual(X.opm_panel(fin, skip={'A'}, min_n=2), {})       # 한 곳만 남으면 분기를 안 씀
+        xs['2021Q1'] = {'yoy': 0.25, 'months': 2}                         # 실적이 없는 다음 분기
+        m = X.opm_model(panel, xs, 'level')
+        self.assertAlmostEqual(m['b'], 0.2, places=6)
+        self.assertAlmostEqual(m['r'], 1.0, places=6)
+        self.assertAlmostEqual(m['est']['opm'], 0.05 + 0.2 * 0.25, places=6)
+        self.assertEqual(m['est']['q'], '2021Q1')
+        self.assertAlmostEqual(m['last']['err'], 0.0, places=6)
+        self.assertAlmostEqual(m['mae8'], 0.0, places=6)
+        self.assertFalse(m['est']['outside'])
+        d = X.opm_model(panel, xs, 'delta')
+        self.assertAlmostEqual(d['est']['opm'], panel['2020Q1']['opm'] + d['a'] + d['b'] * 0.25, places=6)
+
+
 if __name__ == '__main__':
     unittest.main()

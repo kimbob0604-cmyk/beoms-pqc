@@ -7,6 +7,8 @@
   const mlabel = (ym) => `${ym.slice(2, 4)}.${ym.slice(5)}`;
   const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
   let E, span = 36;
+  let OP = { set: 'all', kind: null };
+  try { OP = { ...OP, ...JSON.parse(localStorage.getItem('ex-op') || '{}') }; } catch (e) {}
   let SC = { how: 'avg3', up: 5, custom: null, season: false };
   try { SC = { ...SC, ...JSON.parse(localStorage.getItem('ex-sc') || '{}') }; } catch (e) {}
   const madd = (ym, k) => { const i = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + k; return `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`; };
@@ -137,6 +139,67 @@
       ${core.map(row).join('')}${sub.length ? `<tr class="ex-subhead"><td colspan="7">세부 품목(보도자료 별도 표)</td></tr>${sub.map(row).join('')}` : ''}</tbody></table></div>`;
   }
 
+  function opmScatter(m) {
+    const W = 520, H = 260, pl = 46, pr = 14, pt = 12, pb = 30;
+    const pts = m.pts, est = m.est, lvl = m.kind === 'level';
+    const ys = pts.map((p) => p[2]), xs = pts.map((p) => p[1]);
+    const eY = est ? (lvl ? est.opm : est.opm - est.prev) : null;
+    const x0 = Math.min(...xs, est ? est.x : 0, 0), x1 = Math.max(...xs, est ? est.x : 0);
+    const y0 = Math.min(...ys, eY ?? Infinity, lvl ? 0 : Infinity), y1 = Math.max(...ys, eY ?? -Infinity);
+    const px = (x1 - x0) * 0.05, py = (y1 - y0) * 0.08;
+    const X = (v) => pl + (v - x0 + px) / (x1 - x0 + 2 * px) * (W - pl - pr), Y = (v) => pt + (1 - (v - y0 + py) / (y1 - y0 + 2 * py)) * (H - pt - pb);
+    let g = '';
+    for (let k = 0; k <= 4; k++) {
+      const vy = y0 - py + (y1 - y0 + 2 * py) * k / 4, vx = x0 - px + (x1 - x0 + 2 * px) * k / 4;
+      g += `<line class="grid" x1="${pl}" x2="${W - pr}" y1="${Y(vy)}" y2="${Y(vy)}"/><text x="${pl - 4}" y="${Y(vy) + 3}" text-anchor="end">${(vy * 100).toFixed(lvl ? 0 : 1)}${lvl ? '%' : '%p'}</text>`;
+      g += `<text x="${X(vx)}" y="${H - 14}" text-anchor="middle">${(vx * 100).toFixed(0)}%</text>`;
+    }
+    g += `<text x="${(pl + W - pr) / 2}" y="${H - 2}" text-anchor="middle">총수출 분기 전년비 →</text>`;
+    if (x0 < 0) g += `<line class="zero" x1="${X(0)}" x2="${X(0)}" y1="${pt}" y2="${H - pb}" stroke-dasharray="3 3"/>`;
+    const lx0 = x0 - px, lx1 = x1 + px;
+    g += `<line x1="${X(lx0)}" x2="${X(lx1)}" y1="${Y(m.a + m.b * lx0)}" y2="${Y(m.a + m.b * lx1)}" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="5 4"/>`;
+    pts.forEach((p, i) => {
+      const recent = i >= pts.length - 8;
+      g += `<circle cx="${X(p[1])}" cy="${Y(p[2])}" r="${recent ? 4 : 3}" fill="#2563eb" opacity="${recent ? 0.85 : 0.25}"><title>${p[0]} 수출 ${pct(p[1])} · ${lvl ? 'OPM' : 'OPM 전년 차이'} ${(p[2] * 100).toFixed(1)}${lvl ? '%' : '%p'}</title></circle>`;
+      if (i === pts.length - 1) g += `<text x="${X(p[1]) + 6}" y="${Y(p[2]) - 6}" class="ex-lab">${p[0].slice(2)}</text>`;
+    });
+    if (est) g += `<circle cx="${X(est.x)}" cy="${Y(eY)}" r="5.5" fill="none" stroke="#dc2626" stroke-width="2"/><text x="${X(est.x) - 6}" y="${Y(eY) - 9}" text-anchor="end" class="ex-flip">${est.q.slice(2)} 추정</text>`;
+    return `<svg class="ex-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
+  }
+  function opmCard() {
+    const O = E.opm;
+    if (!O || !O.all) return '';
+    const S = O[OP.set] || O.all;
+    const kind = OP.kind || (['level', 'delta'].filter((k) => S[k]).sort((a, b) => (S[a].mae8 ?? 9) - (S[b].mae8 ?? 9))[0]);
+    const m = S[kind];
+    if (!m) return '';
+    const weak = Math.abs(m.r) < O.r_show, e = m.est, L = m.last;
+    const qn = (q) => `${q.slice(2, 4)}년 ${q[5]}분기`;
+    const say = e ? `${qn(e.q)} 수출 ${pct(e.x)}(${e.months}/3달) → ${OP.set === 'all' ? '' : '반도체 뺀 '}합산 영업이익률 추정 ${(e.opm * 100).toFixed(1)}% (1년 전 ${(e.prev * 100).toFixed(1)}%)` : '추정할 분기 없음';
+    const pv = m.pts.slice(-8).reverse();
+    return `<h4>수출 → 합산 영업이익률 <small>PQC 기업 ${O.universe}곳 · ${m.start}~${m.end} ${m.n}분기</small></h4>
+      <div class="ex-sc">
+        <span class="seg-f">${[['all', '전체'], ['ex_semi', '반도체 빼고']].map(([k, t]) => `<button data-opset="${k}" class="${OP.set === k ? 'on' : ''}">${t}</button>`).join('')}</span>
+        <span class="seg-f">${[['level', 'OPM 수준'], ['delta', 'OPM 전년 차이']].map(([k, t]) => `<button data-opkind="${k}" class="${kind === k ? 'on' : ''}">${t}</button>`).join('')}</span>
+      </div>
+      <p class="ex-say ${weak ? 'ex-weak' : ''}">${esc(say)}${weak ? ' <small>· 상관이 약해 참고만</small>' : ''}${e && e.outside ? ` <small class="ex-warn">· 수출 전년비가 지난 범위(최대 ${pct(e.xmax)}) 밖 — 직선을 늘려 쓴 값</small>` : ''}</p>
+      <div class="ex-two ex-two-op"><div>${opmScatter(m)}</div>
+        <div><div class="ex-kpis ex-kpis-op">
+          <div><span>상관 r</span><b class="${weak ? 'ex-weak' : ''}">${m.r.toFixed(2)}</b><small>${m.n}분기 · 수출 +10%p 당 OPM ${m.b >= 0 ? '+' : ''}${(m.b * 10).toFixed(1)}%p</small></div>
+          <div><span>직전 분기(${L ? L.q.slice(2) : '–'}) 모형 오차</span><b>${L ? `${L.err > 0 ? '+' : ''}${(L.err * 100).toFixed(1)}%p` : '–'}</b><small>${L ? `예상 ${(L.pred * 100).toFixed(1)}% · 실제 ${(L.act * 100).toFixed(1)}%` : ''}</small></div>
+          <div><span>최근 8분기 평균 오차</span><b>${m.mae8 == null ? '–' : (m.mae8 * 100).toFixed(1) + '%p'}</b><small>분기마다 그 전 자료로만 맞춤</small></div>
+        </div>
+        <div class="pqc-wrap"><table class="pqc-tbl ex-tbl"><thead><tr><th>분기</th><th class="n">수출 전년비</th><th class="n">실제 OPM</th><th class="n">식으로</th></tr></thead><tbody>
+          ${pv.map((p) => { const prev = (m.pts.find((x) => x[0] === `${+p[0].slice(0, 4) - 1}${p[0].slice(4)}`) || [])[3]; const fit = kind === 'level' ? m.a + m.b * p[1] : (prev == null ? null : prev + m.a + m.b * p[1]); return `<tr><td>${p[0]}</td><td class="n">${pct(p[1])}</td><td class="n">${(p[3] * 100).toFixed(1)}%</td><td class="n">${fit == null ? '–' : (fit * 100).toFixed(1) + '%'}</td></tr>`; }).join('')}
+        </tbody></table></div></div></div>`;
+  }
+  function bindOpm() {
+    const root = $('#ex-opbox'); if (!root) return;
+    const redraw = () => { try { localStorage.setItem('ex-op', JSON.stringify(OP)); } catch (e) {} root.innerHTML = opmCard(); bindOpm(); };
+    root.querySelectorAll('[data-opset]').forEach((b) => b.onclick = () => { OP.set = b.dataset.opset; redraw(); });
+    root.querySelectorAll('[data-opkind]').forEach((b) => b.onclick = () => { OP.kind = b.dataset.opkind; redraw(); });
+  }
+
   function render() {
     const L = E.last, B = E.balance, ys = E.yoy_streak;
     const months = E.months.slice(-span);
@@ -170,6 +233,7 @@
           ${E.months.slice(-12).reverse().map((m) => `<tr><td>${m[0]}${m[3] === '잠정' ? ' <small class="muted">잠정</small>' : ''}</td><td class="n">${usd(m[1])}</td><td class="n ${m[4] > 0 ? 'pos' : m[4] < 0 ? 'neg' : ''}">${pct(m[4])}</td><td class="n">${DBY[m[0]] ? (DBY[m[0]][1] / 1e8).toFixed(1) : '–'}</td><td class="n">${DBY[m[0]]?.[2] ?? '–'}</td><td class="n">${usd(m[2])}</td><td class="n">${m[2] == null ? '–' : usd(m[1] - m[2])}</td></tr>`).join('')}
           </tbody></table></div></div>
       </div>
+      <div id="ex-opbox">${opmCard()}</div>
       ${score(E.items, '품목', '20대 품목')}
       ${score(E.regions, '지역', '주요 지역')}
       <details class="ex-how"><summary>ⓘ 계산 기준</summary><ul>
@@ -181,10 +245,13 @@
           계절성 반영을 켜면 최근 3개 '다 찬 해'의 달별 계수(그 달 ÷ 그해 월평균의 평균)로 고른 달을 '평균적인 달'로 바꾼 뒤 앞으로의 달에 다시 곱한다. 현재 계수 ${Object.entries(E.season).map(([m, f]) => `${+m}월 ${f.toFixed(2)}`).join(' · ')}.</li>
         <li>품목·지역 성적표·일평균 = 산업부 '○월 수출입 동향' PDF 의 13개월 표(품목은 산업부 MTI 분류 — 관세청 HS 묶음과 범위가 다름). PQC 가 직접 받아(motie.py) 보도자료마다 쌓고, 같은 달은 가장 새 보도의 값을 쓴다.
           3개월 전년비 = 최근 3개월 합 ÷ 1년 전 3개월 합(보도자료 전년비로 되돌린 값) − 1. 기록 꼬리표는 모은 자료 첫 달 이후 기준(${E.items?.months ?? 0}개월).</li>
-        <li>조업일수 ≈ 수출 ÷ 일평균(0.5일 단위). 일평균 전년비는 조업일수 차이를 뺀 증가율로 본다.</li></ul></details>
+        <li>조업일수 ≈ 수출 ÷ 일평균(0.5일 단위). 일평균 전년비는 조업일수 차이를 뺀 증가율로 본다.</li>
+        <li>수출 → 합산 영업이익률: PQC 기업(시세 있는 곳) 중 그 분기 실적을 낸 곳의 영업이익 합 ÷ 매출 합(범스보드 history.fin, 연결 우선, 그 분기에 100곳 이상일 때만). 수출 전년비는 분기 총수출 합 ÷ 1년 전 같은 분기 − 1, 덜 찬 분기는 들어온 달끼리.
+          'OPM 수준' = a + b × 수출 전년비, 'OPM 전년 차이' = (OPM − 1년 전 OPM) = a + b × 수출 전년비. 기본은 최근 8분기 한 분기 앞 맞히기 오차가 작은 쪽.
+          '반도체 빼고' = 메모리·반도체 소재·부품·장비 섹터와 삼성전자·SK하이닉스를 빼고, 수출에서도 HS 8541·8542(관세청 확정 달만)를 뺀 것. r &lt; ${E.opm?.r_show ?? 0.6} 이면 흐리게. 회사 수가 분기마다 조금 달라(공시 늦은 곳) 합산 비율이 출렁일 수 있다.</li></ul></details>
     </div>`;
     $('#export').querySelectorAll('[data-span]').forEach((b) => b.onclick = () => { span = +b.dataset.span; render(); });
-    bindScenario();
+    bindScenario(); bindOpm();
   }
 
   async function main() {
