@@ -22,6 +22,12 @@ python3 -m unittest discover -s tests -t .
 매주 갱신(2026-12-06 켬): `~/Library/LaunchAgents/com.kimbob.beomspqc.weekly.plist` 금 18:30 → run_weekly.py(sync → build), 로그 `logs/weekly.log`.
 맥이 자고 있었으면 깰 때 한 번 돈다. 끄려면 `launchctl unload ~/Library/LaunchAgents/com.kimbob.beomspqc.weekly.plist`
 
+## 분기 추정 · 시그널 · 계열로 먼저 보기 (2026-12-07)
+
+세종데이터 기업 수출·분기 추정·시그널 화면의 양식과 계산 규칙만 참고(숫자·문장은 안 옮김) — 정리는 `docs/sejong-style.md`.
+- `nowcast.py`: 회사마다 P·Q 연결 중 직선 r 이 가장 큰 계열로 실적이 안 나온 분기 매출 추정(계열 쪽·계절 쪽 섞기, −70%~+100% 밖은 숨김), 지난 4분기 되맞춤, 시그널 2개(계열 좋아짐 + 시총 3개월 하락). build.py 가 부르고 `db/pqc.db nowcast` 에 매주 기록.
+- 화면 `public/js/nowcast.js`: '분기 추정·시그널' 탭(분포 7구간·진행·상위/하위 5·섹터별 목록·되맞춤 적중·시그널 카드) + 기업 상세 '계열로 먼저 보기' 6칸(매출+계열, 진행, 분기 추이, 계열 vs 시총 지수, 해마다 같은 달, 장기 기록). 카드마다 판단 한 문장 + ⓘ 계산 기준.
+
 ## 수출 탭 (2026-12-07, docs/export-plan.md)
 범스매크로에 만들려던 총수출 탭을 여기로 옮김. `exports.py` → `public/data/export.json`, 화면 `public/js/export.js`.
 1단계 월 총수출(관세청 trade_item 합 확정 + 산업부 1일 잠정)·기록 꼬리표·자료 진행·잠정 대조·무역수지, 2단계 기저효과 시나리오(가정 조절),

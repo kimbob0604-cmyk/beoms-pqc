@@ -41,7 +41,7 @@
     const Y = (ax, y) => pt + (1 - (y - R[ax][0]) / (R[ax][1] - R[ax][0])) * (h - pt - pb);
     let g = '';
     for (const i of shade) g += `<rect x="${pl + cw * i}" y="${pt}" width="${cw}" height="${h - pt - pb}" class="sj-shade"/>`;
-    if (shade.length && shadeNote) g += `<text x="${pl + cw * (shade[0] + 0.5)}" y="${pt - 6}" text-anchor="middle" class="sj-note">${esc(shadeNote)}</text>`;
+    if (shade.length && shadeNote) g += `<text x="${pl + cw * (shade[0] + 0.5)}" y="${pt + 12}" text-anchor="middle" class="sj-note">${esc(shadeNote)}</text>`;
     for (const ax of ['L', 'R']) {
       if (!R[ax]) continue;
       for (let k = 0; k <= 4; k++) {
