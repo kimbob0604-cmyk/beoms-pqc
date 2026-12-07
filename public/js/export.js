@@ -116,7 +116,7 @@
   }
 
   function progress() {
-    const ST = { done: ['✓', '받음'], wait: ['', '예정'], late: ['!', '늦음'], none: ['–', '5단계'] };
+    const ST = { done: ['✓', '받음'], wait: ['', '예정'], late: ['!', '늦음'], none: ['–', '아직'] };
     return E.progress.map((p) => `<div class="ex-prog"><b>${+p.ym.slice(5)}월</b>${p.steps.map((s) => {
       const [ic, word] = ST[s.state];
       return `<span class="ex-step ${s.state}" title="${esc(s.name)} · ${s.due} ${word}">${ic ? `<i>${ic}</i>` : ''}${esc(s.name)} <small>${s.state === 'none' ? '아직 안 받음' : md(s.due)}</small></span>`;
@@ -200,6 +200,59 @@
     root.querySelectorAll('[data-opkind]').forEach((b) => b.onclick = () => { OP.kind = b.dataset.opkind; redraw(); });
   }
 
+  // 5단계: 관세청 1~10일·1~20일 잠정 — 누계, 같은 구간 전년비, 월 추정(같은 달 같은 구간 비중), 추정 vs 확정 오차
+  function errChart(back) {
+    const W = 760, H = 170, pl = 40, pr = 10, pt = 10, pb = 22, n = back.length;
+    const v = back.flatMap((b) => [b[1], b[2]]).filter((x) => x != null);
+    const lim = Math.min(0.4, Math.ceil(Math.max(0.1, ...v.map(Math.abs)) * 10) / 10);
+    const X = (i) => pl + (W - pl - pr) * (i + 0.5) / n, Y = (x) => pt + (1 - (Math.max(-lim, Math.min(lim, x)) + lim) / (2 * lim)) * (H - pt - pb);
+    let g = '';
+    [-lim, -lim / 2, 0, lim / 2, lim].forEach((t) => { g += `<line class="${t ? 'grid' : 'zero'}" x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${pl - 4}" y="${Y(t) + 3}" text-anchor="end">${(t * 100).toFixed(0)}%</text>`; });
+    const bw = (W - pl - pr) / n * 0.7;
+    back.forEach((b, i) => {
+      if (b[2] != null) g += `<rect x="${X(i) - bw / 2}" y="${Math.min(Y(0), Y(b[2]))}" width="${bw}" height="${Math.abs(Y(b[2]) - Y(0))}" fill="#2563eb" opacity=".55"><title>${b[0]} 20일 기준 ${pct(b[2])} · 10일 기준 ${pct(b[1])}</title></rect>`;
+      if (b[1] != null) g += `<circle cx="${X(i)}" cy="${Y(b[1])}" r="1.8" fill="#dc2626" opacity=".75"/>`;
+      if (b[0].endsWith('-01')) g += `<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${b[0].slice(0, 4)}</text>`;
+    });
+    return `<svg class="ex-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
+  }
+  function tenCard() {
+    const T = E.tenday;
+    if (!T || !T.recent?.length) return '';
+    const SN = { 10: '1~10일', 20: '1~20일', M: '월 전체' };
+    const S = T.stat, st = (k) => S[k] ? `±${(S[k].mae * 100).toFixed(1)}%` : '–';
+    const cur = T.recent.at(-1), part = cur.spans.filter((x) => x.span !== 'M').at(-1), whole = cur.spans.find((x) => x.span === 'M');
+    const mn = +cur.ym.slice(5);
+    let say;
+    if (part && !whole) {
+      const m = S[`${part.span}_r24`];
+      say = `${mn}월 ${SN[part.span]} ${usd(part.cum)} (같은 구간 전년비 ${pct(part.yoy)}) → 월 추정 ${usd(part.est)}` + (m ? ` · 이 구간 기준 최근 24달 평균 오차 ±${(m.mae * 100).toFixed(1)}%, 열 번 중 아홉은 ±${(m.p90 * 100).toFixed(1)}% 안` : '');
+    } else if (whole) {
+      const p20 = cur.spans.find((x) => x.span === '20');
+      say = `${mn}월 관세청 월 전체 잠정 ${usd(whole.cum)} (전년비 ${pct(whole.yoy)})` + (p20?.est ? ` · 1~20일로 낸 월 추정은 ${usd(p20.est)} (월 전체 대비 ${pct(p20.est / whole.cum - 1)})` : '');
+    }
+    const cell = (r, sp) => { const x = r.spans.find((y) => y.span === sp); return x ? `<td class="n">${usd(x.cum)}<br><small class="${x.yoy > 0 ? 'pos' : x.yoy < 0 ? 'neg' : ''}">${pct(x.yoy)}</small></td>${sp === 'M' ? '' : `<td class="n">${usd(x.est)}${x.err != null ? `<br><small>${pct(x.err)}</small>` : ''}</td>`}` : `<td class="n muted">–</td>${sp === 'M' ? '' : '<td></td>'}`; };
+    const fin = (r) => { const f = r.spans[0]?.final; return f ? `${usd(f)} <small class="muted">확정</small>` : '<span class="muted">–</span>'; };
+    const tbl = (rows, head) => `<div class="pqc-wrap"><table class="pqc-tbl ex-tbl"><thead><tr><th>${head}</th><th class="n">금액</th><th class="n">전년비</th><th class="n">비중</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td>${esc(r.name)}</td><td class="n">${usd(r.usd)}</td><td class="n ${r.yoy > 0 ? 'pos' : r.yoy < 0 ? 'neg' : ''}">${pct(r.yoy)}</td><td class="n">${r.share == null ? '–' : (r.share * 100).toFixed(1) + '%'}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<h4>1~10일 · 1~20일 잠정 <small>관세청 · 마지막 ${+T.last.slice(5)}월 ${SN[T.span]}</small></h4>
+      ${say ? `<p class="ex-say">${esc(say)}</p>` : ''}
+      <div class="ex-kpis ex-kpis-td">
+        <div><span>10일 기준 월 추정 오차</span><b>${st('10_r24')}</b><small>최근 24달 · 쏠림 ${pct(S['10_r24']?.bias)} · 전체 ${S['10_all']?.n ?? 0}달 ${st('10_all')}</small></div>
+        <div><span>20일 기준 월 추정 오차</span><b>${st('20_r24')}</b><small>최근 24달 · 쏠림 ${pct(S['20_r24']?.bias)} · 전체 ${S['20_all']?.n ?? 0}달 ${st('20_all')}</small></div>
+        <div><span>열 번 중 아홉 (20일 기준)</span><b>${S['20_r24']?.p90 == null ? '–' : '±' + (S['20_r24'].p90 * 100).toFixed(1) + '%'}</b><small>오차 크기 90번째 · 최근 24달</small></div>
+      </div>
+      <div class="pqc-wrap"><table class="pqc-tbl ex-tbl ex-td"><thead><tr><th>달</th><th class="n">1~10일 누계<br><small>같은 구간 전년비</small></th><th class="n">→ 월 추정<br><small>확정 대비</small></th><th class="n">1~20일 누계</th><th class="n">→ 월 추정</th><th class="n">관세청 월 전체</th><th class="n">확정</th></tr></thead><tbody>
+        ${T.recent.slice().reverse().map((r) => `<tr><td>${r.ym}</td>${cell(r, '10')}${cell(r, '20')}${cell(r, 'M')}<td class="n">${fin(r)}</td></tr>`).join('')}
+      </tbody></table></div>
+      <h4>월 추정 오차 <small>추정 ÷ 확정 − 1 · 막대 20일 기준 · 빨간 점 10일 기준 · ±40% 밖은 끝에 붙임</small></h4>
+      ${errChart(T.back)}
+      <div class="ex-two">
+        <div><h4>10대 품목 <small>${+T.last.slice(5)}월 ${SN[T.span]} · 같은 구간 전년비</small></h4>${tbl(T.tables.exp_item, '품목')}</div>
+        <div><h4>10대 국가 <small>${+T.last.slice(5)}월 ${SN[T.span]}</small></h4>${tbl(T.tables.exp_country, '국가')}</div>
+      </div>`;
+  }
+
   function render() {
     const L = E.last, B = E.balance, ys = E.yoy_streak;
     const months = E.months.slice(-span);
@@ -222,6 +275,7 @@
       <h4>월 총수출 <small>막대 억$ (빗금 = 잠정) · 빨간 선 전년비(오른쪽)</small>
         <span class="seg-f ex-span">${[[36, '3년'], [120, '10년'], [999, '전체']].map(([k, t]) => `<button data-span="${k}" class="${k === span ? 'on' : ''}">${t}</button>`).join('')}</span></h4>
       ${bars(months)}
+      ${tenCard()}
       <div id="ex-scbox">${scenarioCard()}</div>
       <div class="ex-two">
         <div><h4>잠정 vs 확정 <small>${avgAbs == null ? '' : `평균 차이 ${(avgAbs * 100).toFixed(2)}% · ${chk.length}달`}</small></h4>
@@ -240,7 +294,10 @@
         <li>확정치 = 관세청 품목별 수출입 API 의 HS10 전 품목 합(수리일 기준). 매주 금요일 최근 14개월을 다시 받아 정정 반영. 다음 달 15일 무렵 나옴.</li>
         <li>잠정치 = 산업부 '○월 수출입 동향' 1일 보도의 총수출. 확정치가 들어오면 확정으로 바꾸고 둘의 차이를 위 표에 쌓는다.</li>
         <li>기록 꼬리표는 ${esc(E.start)} 이후(관세청 API 자료 시작) 기준 — '최대'는 그 뒤 모든 달보다 큼, 'N개월 만에'는 그보다 큰(작은) 마지막 달과의 거리.</li>
-        <li>무역수지·수입은 확정치만(산업부 잠정 수입은 아직 안 받음). 1~10일·1~20일 잠정은 5단계에서 받는다.</li>
+        <li>무역수지·수입은 확정치만(산업부 잠정 수입은 아직 안 받음).</li>
+        <li>1~10일·1~20일 잠정 = 관세청 10일 단위 수출 잠정치(공공데이터포털 수출 주요품목별·주요국가별, 2016-01~, 11일·21일·다음 달 1일 공표). 매일 최근 4개월을 다시 받는다.
+          월 추정 = 그 구간 누계 ÷ 지난 ${E.tenday?.k ?? 3}해 같은 달 같은 구간 비중(구간 누계 ÷ 그달 확정)의 평균 — 조업일수·명절 위치가 같은 달끼리 비슷하다고 보는 것. 오차 = 추정 ÷ 관세청 확정 − 1, 지난 해 셋이 다 있는 달만. '쏠림'은 오차 평균(음수면 대체로 낮게 추정).
+          10대 품목·국가는 관세청이 고른 고정 열(반도체·승용차… / 중국·미국…)이고 산업부 20대 품목과 분류가 다르다.</li>
         <li>기저효과 시나리오: 마지막 달 다음부터 12개월 동안 매달 같은 금액(가정)을 넣고, 전년비 = 가정 ÷ 1년 전 실제 − 1. 분기 전년비는 이미 나온 달은 실제, 나머지는 가정으로 채운 분기 합 ÷ 1년 전 분기 합 − 1.
           계절성 반영을 켜면 최근 3개 '다 찬 해'의 달별 계수(그 달 ÷ 그해 월평균의 평균)로 고른 달을 '평균적인 달'로 바꾼 뒤 앞으로의 달에 다시 곱한다. 현재 계수 ${Object.entries(E.season).map(([m, f]) => `${+m}월 ${f.toFixed(2)}`).join(' · ')}.</li>
         <li>품목·지역 성적표·일평균 = 산업부 '○월 수출입 동향' PDF 의 13개월 표(품목은 산업부 MTI 분류 — 관세청 HS 묶음과 범위가 다름). PQC 가 직접 받아(motie.py) 보도자료마다 쌓고, 같은 달은 가장 새 보도의 값을 쓴다.

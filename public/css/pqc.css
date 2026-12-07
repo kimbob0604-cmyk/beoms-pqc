@@ -133,3 +133,5 @@ a.tolab { font-size: 11px; font-weight: 500; color: var(--accent); cursor: point
 .ex-kpis-op { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 10px; }
 .ex-weak { opacity: .5; } .ex-warn { color: #b45309; font-weight: 700; }
 .ex-svg .ex-lab { fill: var(--sub); font-weight: 700; }
+.ex-kpis-td { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 4px 0 10px; }
+.ex-td td small { font-size: 11px; }

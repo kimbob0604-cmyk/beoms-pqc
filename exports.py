@@ -159,6 +159,76 @@ def scorecard(pcon, table: str, key: str, total: Optional[float]) -> dict:
             'months': len({m for s in ser.values() for m in s})}
 
 
+# ---------- 5단계: 관세청 10일 잠정치 ----------
+TD_YEARS = 3                               # 월 추정에 쓰는 '같은 달 구간 비중'을 몇 해 평균하나
+
+
+def tenday_view(pcon, conf: Dict[str, dict], k: int = TD_YEARS) -> dict:
+    """1~10일·1~20일 누계 → 같은 구간 전년비, 월 추정(누계 ÷ 지난 k 해 같은 달 같은 구간 비중 평균), 추정 vs 확정 오차.
+    확정 = 관세청 품목별 합(trade_item), 없으면 10일 잠정치의 월 전체."""
+    try:
+        rows = pcon.execute("SELECT kind, ym, span, col, name, usd FROM tenday").fetchall()
+    except Exception:
+        return {}
+    if not rows:
+        return {}
+    cum, cols = {}, {}
+    for kind, ym, sp, c, name, usd in rows:
+        if kind == 'exp_item' and c == 0:
+            cum.setdefault(ym, {})[sp] = usd
+        cols.setdefault((kind, ym, sp), []).append((c, name, usd))
+    final = lambda ym: conf[ym]['exp'] if ym in conf else cum.get(ym, {}).get('M')
+
+    def share(ym, sp):
+        f = final(ym)
+        return cum[ym][sp] / f if f and sp in cum.get(ym, {}) else None
+
+    def est(ym, sp):
+        sh = [x for x in (share(madd(ym, -12 * j), sp) for j in range(1, k + 1)) if x]
+        return (cum[ym][sp] / (sum(sh) / len(sh)), len(sh)) if sh and sp in cum.get(ym, {}) else (None, 0)
+
+    back = []
+    for ym in sorted(cum):
+        if ym not in conf:
+            continue
+        row = {'ym': ym}
+        for sp in ('10', '20'):
+            e, n = est(ym, sp)
+            row[f'e{sp}'] = e / conf[ym]['exp'] - 1 if e and n == k else None
+        back.append(row)
+    stat = {}
+    for sp in ('10', '20'):
+        for w, key in ((24, 'r24'), (10 ** 4, 'all')):
+            v = [r[f'e{sp}'] for r in back[-w:] if r[f'e{sp}'] is not None]
+            stat[f'{sp}_{key}'] = {'mae': sum(abs(x) for x in v) / len(v), 'bias': sum(v) / len(v), 'n': len(v),
+                                   'p90': sorted(abs(x) for x in v)[int(len(v) * 0.9) - 1] if len(v) >= 10 else None} if v else None
+    last = max(cum)
+    recent = []
+    for ym in (madd(last, -j) for j in range(5, -1, -1)):
+        if ym not in cum:
+            continue
+        sps = []
+        for sp in ('10', '20', 'M'):
+            if sp not in cum[ym]:
+                continue
+            prev = cum.get(madd(ym, -12), {}).get(sp)
+            e, n = est(ym, sp) if sp != 'M' else (cum[ym]['M'], 0)
+            f = conf.get(ym, {}).get('exp')
+            sps.append({'span': sp, 'cum': cum[ym][sp], 'yoy': cum[ym][sp] / prev - 1 if prev else None, 'est': e, 'n': n,
+                        'final': f, 'err': e / f - 1 if e and f and sp != 'M' else None})
+        recent.append({'ym': ym, 'spans': sps})
+    sp_last = 'M' if 'M' in cum[last] else max(cum[last])
+    tables = {}
+    for kind in ('exp_item', 'exp_country'):
+        cur = {c: (n, v) for c, n, v in cols.get((kind, last, sp_last), [])}
+        prv = {c: v for c, n, v in cols.get((kind, madd(last, -12), sp_last), [])}
+        tables[kind] = [{'name': n, 'usd': v, 'yoy': v / prv[c] - 1 if prv.get(c) else None, 'share': v / cur[0][1] if cur.get(0) else None}
+                        for c, (n, v) in sorted(cur.items()) if c]
+    return {'last': last, 'span': sp_last, 'recent': recent, 'stat': stat, 'k': k, 'tables': tables,
+            'back': [[r['ym'], r['e10'], r['e20']] for r in back if r['ym'] >= '2019-01'],
+            'have': sorted({f'{ym}:{sp}' for ym, d in cum.items() for sp in d})}
+
+
 # ---------- 4단계: 수출 전년비 → 합산 영업이익률 ----------
 SEMI_SECTORS = ('메모리', '반도체 소재·부품', '반도체 장비')
 SEMI_CODES = ('005930', '000660')          # 삼성전자·SK하이닉스 — 이익 대부분이 반도체
@@ -351,19 +421,21 @@ def prelim_check(conf: Dict[str, dict], pre: Dict[str, dict]) -> List[dict]:
             for ym in sorted(set(conf) & set(pre))]
 
 
-def progress(today: dt.date, conf: Dict[str, dict], pre: Dict[str, dict]) -> List[dict]:
+def progress(today: dt.date, conf: Dict[str, dict], pre: Dict[str, dict], td: Optional[set] = None) -> List[dict]:
     """지난달·이번 달 자료 단계 → [{ym, steps:[{name, due, state}]}]
-    state: done(받음) · late(보도일 지났는데 아직 없음) · wait(보도 전) · none(아직 안 받는 자료 — 5단계)"""
+    state: done(받음) · late(보도일 지났는데 아직 없음) · wait(보도 전) · none(안 받는 자료 — td 가 None 일 때 10일 잠정)
+    td = 관세청 10일 잠정치가 있는 {(ym, '10'|'20'|'M')}"""
     this = today.strftime('%Y-%m')
     out = []
     for ym in (madd(this, -1), this):
         y, m = int(ym[:4]), int(ym[5:7])
         nxt = dt.date(y + (m == 12), m % 12 + 1, 1)
-        steps = [('1~10일', dt.date(y, m, 11), None), ('1~20일', dt.date(y, m, 21), None),
+        steps = [('1~10일', dt.date(y, m, 11), None if td is None else (ym, '10') in td or ym in conf),
+                 ('1~20일', dt.date(y, m, 21), None if td is None else (ym, '20') in td or ym in conf),
                  ('월 잠정 (산업부)', nxt, ym in pre or ym in conf), ('확정 (관세청)', nxt.replace(day=15), ym in conf)]
         st = []
         for name, due, have in steps:
-            state = 'none' if have is None else 'done' if have else ('late' if today >= due else 'wait')
+            state = 'none' if have is None else 'done' if have else ('late' if today > due else 'wait')
             st.append({'name': name, 'due': due.isoformat(), 'state': state})
         out.append({'ym': ym, 'steps': st})
     return out
@@ -459,7 +531,8 @@ def build(today: dt.date = None) -> dict:
     rows = merge(conf, pre)
     last = rows[-1]
     tags = records(rows)
-    prog = progress(today, conf, pre)
+    td = tenday_view(pcon, conf)
+    prog = progress(today, conf, pre, {tuple(x.split(':')) for x in td['have']} if td else None)
     lc = max(conf) if conf else None
     bal = [r for r in rows if r['ym'] <= (lc or '')]
     bs = streak(bal, lambda r: r['bal'])
@@ -485,6 +558,7 @@ def build(today: dt.date = None) -> dict:
         'season': fac, 'base_avg3': {'flip': flat['flip'], 'quarters': flat['quarters']},
         'prelim_bal': {'ym': last['ym'], 'bal': pb['exp'] - pb['imp']} if last['kind'] == '잠정' and pb.get('imp') else None,
         'daily': daily_view(latest), 'items': items, 'regions': regions, 'opm': opm,
+        'tenday': {k: v for k, v in td.items() if k != 'have'} if td else None,
         'src': {'confirmed': '관세청 품목별 수출입(trade_item, HS10 합)',
                 'prelim': '산업부 수출입 동향 1일 보도' + ('' if pre_m else '(범스 컨슈머 motie)')},
     }
