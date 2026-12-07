@@ -200,7 +200,7 @@
     const el = document.getElementById('nowcast'); if (!el) return;
     const N = D.nowcast, CO = Object.fromEntries(D.companies.map((c) => [c.code, c]));
     if (!N) { el.innerHTML = ''; return; }
-    const ms = Object.keys(N.months_hist).sort(), q = N.q;
+    const ms = Object.keys(N.months_hist).sort().filter((x) => N.months_hist[x] >= N.n / 2), q = N.q;   // 절반 넘는 회사에 들어온 달만 머리에
     const top = (codes, dn) => codes.map((code) => { const c = CO[code], x = c.now, wd = Math.min(100, Math.abs(x.yoy) * 100); return `<div class="sj-rank" data-co="${code}"><div><b>${esc(c.name)}</b> <small>${esc(c.sector)}</small><span class="${cls(x.yoy)}">${pct(x.yoy)}</span></div><div class="sj-bar"><i style="width:${wd}%;background:${dn ? BLUE : ORANGE}"></i><small>${cap(x.base)} → ${cap(x.est)}</small></div></div>`; }).join('');
     const sectors = [...new Set(N.by_mcap.map((c) => CO[c].sector))];
     let secF = '전체', sortK = 'mcap';
