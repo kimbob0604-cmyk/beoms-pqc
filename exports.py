@@ -54,6 +54,111 @@ def prelim(path: Path = CONSUMER_TRADE) -> Dict[str, dict]:
     return {r['ym']: {'exp': r['usd'], 'yoy': r['yoy'], 'released': r['released']} for r in rows}
 
 
+def motie_prelim(pcon) -> Dict[str, dict]:
+    """PQC 가 받은 산업부 보도자료의 그 달 첫 잠정치 {ym: {exp, yoy, imp, released}} (3단계, motie.py)"""
+    try:
+        rows = pcon.execute('SELECT t.ym, t.exp, t.exp_yoy, t.imp, r.released FROM motie_total t JOIN motie_rel r USING (rel) '
+                            'WHERE t.rel = t.ym AND t.exp > 0').fetchall()
+    except Exception:
+        return {}
+    return {r[0]: {'exp': r[1], 'yoy': r[2], 'imp': r[3], 'released': r[4]} for r in rows}
+
+
+def motie_latest(pcon) -> Dict[str, dict]:
+    """달마다 가장 새 보도자료의 값(고친 값) {ym: {exp, exp_daily, imp, imp_daily}}"""
+    try:
+        rows = pcon.execute('SELECT ym, exp, exp_daily, imp, imp_daily FROM motie_total t WHERE rel = '
+                            '(SELECT MAX(rel) FROM motie_total x WHERE x.ym = t.ym)').fetchall()
+    except Exception:
+        return {}
+    return {r[0]: {'exp': r[1], 'exp_daily': r[2], 'imp': r[3], 'imp_daily': r[4]} for r in rows}
+
+
+def workdays(exp: Optional[float], daily: Optional[float]) -> Optional[float]:
+    """조업일수 ≈ 수출 ÷ 일평균 (보도자료 일평균이 0.1억$ 단위라 0.5일 단위로 반올림)"""
+    return round(exp / daily * 2) / 2 if exp and daily else None
+
+
+def daily_view(latest: Dict[str, dict]) -> List[list]:
+    """[[ym, 일평균, 조업일수, 일평균 전년비]]"""
+    out = []
+    for ym in sorted(latest):
+        v = latest[ym]
+        if not v.get('exp_daily'):
+            continue
+        p = latest.get(madd(ym, -12), {}).get('exp_daily')
+        out.append([ym, v['exp_daily'], workdays(v['exp'], v['exp_daily']), v['exp_daily'] / p - 1 if p else None])
+    return out
+
+
+# ---------- 3단계: 품목·지역 성적표 ----------
+def series_of(pcon, table: str, key: str) -> tuple:
+    """(마지막 보도 rel, {이름: {ym: (usd, yoy)}}, 마지막 보도의 [(이름, main, ord)]) — 달마다 가장 새 보도자료 값"""
+    try:
+        rel = pcon.execute(f'SELECT MAX(rel) FROM {table}').fetchone()[0]
+    except Exception:
+        return None, {}, []
+    if not rel:
+        return None, {}, []
+    ser = {}
+    for name, ym, usd, yoy in pcon.execute(f'SELECT {key}, ym, usd, yoy FROM {table} t WHERE rel = '
+                                           f'(SELECT MAX(rel) FROM {table} x WHERE x.ym = t.ym AND x.{key} = t.{key})'):
+        ser.setdefault(name, {})[ym] = (usd, yoy)
+    main = 'main' if table == 'motie_item' else '1'
+    names = pcon.execute(f'SELECT {key}, {main}, ord FROM {table} WHERE rel = ? AND ym = ? ORDER BY ord', (rel, rel)).fetchall()
+    return rel, ser, names
+
+
+def item_tags(s: Dict[str, tuple], ym: str) -> List[str]:
+    """한 품목(지역)의 기록 꼬리표 — 모은 자료 안에서만 (자료 첫 달을 적는다)"""
+    v = s[ym][0]
+    prev = {k: x[0] for k, x in s.items() if k < ym and x[0] is not None}
+    tags = []
+    if len(prev) >= 23:
+        first = min(prev)
+        if v > max(prev.values()):
+            tags.append(f"{first[2:4]}.{first[5:]} 이후 최대")
+        else:
+            hi = max((k for k, x in prev.items() if x >= v), default=None)
+            if hi and mdiff(ym, hi) >= 12:
+                tags.append(f'{mdiff(ym, hi)}개월 만에 최대')
+            if min(prev.values()) > v:
+                tags.append(f"{first[2:4]}.{first[5:]} 이후 최소")
+    same = [x for k, x in prev.items() if k[5:] == ym[5:]]
+    if len(same) >= 2 and v > max(same) and not any('이후 최대' in t for t in tags):
+        tags.append(f'{int(ym[5:])}월 기준 최대({len(same) + 1}년 중)')
+    n = 0
+    k = ym
+    while k in s and s[k][1] is not None and (s[k][1] > 0) == (s[ym][1] > 0):
+        n += 1
+        k = madd(k, -1)
+    if n >= 3:
+        tags.append(f"전년비 {'플러스' if s[ym][1] > 0 else '마이너스'} {n}개월째")
+    return tags
+
+
+def scorecard(pcon, table: str, key: str, total: Optional[float]) -> dict:
+    """마지막 보도자료 기준 표 → {rel, rows:[{name, main, usd, yoy, share, yoy3, spark, tags}], up, n}"""
+    rel, ser, names = series_of(pcon, table, key)
+    if not rel:
+        return {}
+    rows = []
+    for name, main, _ in names:
+        s = ser.get(name, {})
+        if rel not in s:
+            continue
+        usd, yoy = s[rel]
+        last3 = [madd(rel, -k) for k in range(3)]
+        cur = [s.get(m, (None,))[0] for m in last3]
+        pre = [(s[m][0] / (1 + s[m][1])) if m in s and s[m][1] is not None and s[m][1] > -1 else None for m in last3]
+        yoy3 = sum(cur) / sum(pre) - 1 if all(cur) and all(pre) else None
+        rows.append({'name': name, 'main': bool(main), 'usd': usd, 'yoy': yoy, 'share': usd / total if total else None, 'yoy3': yoy3,
+                     'spark': [[m, s[m][0]] for m in sorted(s) if m > madd(rel, -25)], 'tags': item_tags(s, rel)})
+    core = [r for r in rows if r['main']] if table == 'motie_item' else [r for r in rows if r['name'] != '베트남']
+    return {'rel': rel, 'rows': rows, 'up': sum(1 for r in core if r['yoy'] and r['yoy'] > 0), 'n': len(core),
+            'months': len({m for s in ser.values() for m in s})}
+
+
 # ---------- 계산 ----------
 def merge(conf: Dict[str, dict], pre: Dict[str, dict]) -> List[dict]:
     """START 부터 마지막 달까지 [{ym, exp, imp, kind, yoy, avg3, bal}] — 확정이 있으면 확정, 없으면 잠정"""
@@ -234,8 +339,9 @@ def build(today: dt.date = None) -> dict:
     today = today or dt.date.today()
     pcon = dash.read_db(dash.PQC_DB)
     conf = confirmed(pcon)
-    pcon.close()
-    pre = prelim()
+    pre_m = motie_prelim(pcon)
+    pre = {**prelim(), **pre_m}                 # PQC 가 직접 받은 것 우선, 없는 달만 컨슈머
+    latest = motie_latest(pcon)
     rows = merge(conf, pre)
     last = rows[-1]
     tags = records(rows)
@@ -245,17 +351,27 @@ def build(today: dt.date = None) -> dict:
     bs = streak(bal, lambda r: r['bal'])
     fac = season_factors(rows)
     flat = scenario(rows, base_level(rows, 'avg3'))
+    items = scorecard(pcon, 'motie_item', 'item', pre.get(last['ym'], {}).get('exp') or last['exp'])
+    regions = scorecard(pcon, 'motie_region', 'region', pre.get(last['ym'], {}).get('exp') or last['exp'])
+    pcon.close()
+    head = headline(last, tags)
+    if items.get('rel') == last['ym']:
+        head += f" · 20대 품목 중 {items['up']}개 증가"
+    pb = pre.get(last['ym'], {})
     return {
         'asof': dt.datetime.now().strftime('%Y-%m-%d %H:%M'), 'start': START,
         'last': {k: last[k] for k in ('ym', 'exp', 'kind', 'yoy', 'avg3')}, 'last_confirmed': lc,
-        'headline': headline(last, tags), 'tags': tags,
+        'headline': head, 'tags': tags,
         'months': [[r['ym'], r['exp'], r['imp'], r['kind'], r['yoy']] for r in rows if r['exp'] is not None],
         'prelim_check': prelim_check(conf, pre), 'progress': prog, 'next': next_data(prog, today),
         'balance': {'ym': lc, 'bal': conf[lc]['exp'] - conf[lc]['imp'] if lc else None,
                     'streak': bs, 'ytd': sum(r['bal'] for r in bal if r['ym'][:4] == (lc or '')[:4] and r['bal'] is not None)},
         'yoy_streak': streak(rows, lambda r: r['yoy']),
         'season': fac, 'base_avg3': {'flip': flat['flip'], 'quarters': flat['quarters']},
-        'src': {'confirmed': '관세청 품목별 수출입(trade_item, HS10 합)', 'prelim': '산업부 수출입 동향 1일 보도(범스 컨슈머 motie)'},
+        'prelim_bal': {'ym': last['ym'], 'bal': pb['exp'] - pb['imp']} if last['kind'] == '잠정' and pb.get('imp') else None,
+        'daily': daily_view(latest), 'items': items, 'regions': regions,
+        'src': {'confirmed': '관세청 품목별 수출입(trade_item, HS10 합)',
+                'prelim': '산업부 수출입 동향 1일 보도' + ('' if pre_m else '(범스 컨슈머 motie)')},
     }
 
 

@@ -69,7 +69,7 @@ a.tolab { font-size: 11px; font-weight: 500; color: var(--accent); cursor: point
 .ex-card h4 { margin: 16px 0 6px; font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .ex-card h4 small { font-weight: 500; color: var(--muted); }
 .ex-head { margin: 2px 0 6px; font-size: 17px; font-weight: 800; }
 .ex-tags { display: flex; flex-wrap: wrap; gap: 6px; } .ex-tags span { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, #2563eb 14%, transparent); color: #1d4ed8; }
-.ex-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 18px; margin-top: 12px; }
+.ex-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 18px; margin-top: 12px; }
 .ex-kpis > div { display: flex; flex-direction: column; gap: 1px; } .ex-kpis span { font-size: 11px; color: var(--muted); } .ex-kpis b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; } .ex-kpis small { font-size: 11px; color: var(--sub); }
 .ex-prog { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 4px 0; font-size: 12px; } .ex-prog > b { width: 40px; }
 .ex-step { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: var(--chip); color: var(--sub); }
@@ -95,3 +95,7 @@ a.tolab { font-size: 11px; font-weight: 500; color: var(--accent); cursor: point
 .pqc-lock h2 { margin: 0; font-size: 20px; font-weight: 800; } .pqc-lock p { margin: 0; }
 .pqc-lock input { padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; }
 .pqc-lock button { padding: 9px 12px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.ex-spark { width: 120px; height: 26px; display: block; }
+.ex-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px; background: var(--chip); color: var(--sub); white-space: nowrap; margin: 1px 0; }
+.ex-sub td:first-child { padding-left: 18px; color: var(--sub); } .ex-subhead td { font-size: 11px; color: var(--muted); font-weight: 700; }
+.ex-tbl td { vertical-align: middle; }

@@ -1,0 +1,19 @@
+"""매일 돌리는 것(수출 탭): motie(산업부 1일 보도, 지난달 치가 이미 있으면 네트워크 없이 끝) → exports.
+python3 run_daily.py   (launchd/com.kimbob.beomspqc.daily.plist — 9:30·11:30·15:30, 보도는 1일 11시)"""
+import datetime as dt
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+log = ROOT / 'logs' / 'daily.log'
+log.parent.mkdir(exist_ok=True)
+code = 0
+with log.open('a', encoding='utf-8') as f:
+    f.write(f'\n== {dt.datetime.now():%Y-%m-%d %H:%M}\n')
+    for step in ('motie.py', 'exports.py'):
+        r = subprocess.run([sys.executable, str(ROOT / step)], cwd=ROOT, capture_output=True, text=True)
+        f.write(r.stdout + r.stderr)
+        if step == 'motie.py' and r.returncode not in (0, 4):     # 4 = 아직 안 올라옴
+            code = r.returncode
+sys.exit(code)

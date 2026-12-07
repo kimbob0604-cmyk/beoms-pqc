@@ -121,10 +121,27 @@
     }).join('')}</div>`).join('');
   }
 
+  function spark(pts) {
+    const v = pts.map((p) => p[1]).filter((x) => x != null);
+    if (v.length < 2) return '';
+    const W = 120, H = 26, lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1;
+    const xy = pts.map((p, i) => `${(i / (pts.length - 1) * W).toFixed(1)},${(H - 2 - (p[1] - lo) / r * (H - 4)).toFixed(1)}`);
+    return `<svg class="ex-spark" viewBox="0 0 ${W} ${H}"><polyline fill="none" stroke="#2563eb" stroke-width="1.4" points="${xy.join(' ')}"/><circle cx="${xy.at(-1).split(',')[0]}" cy="${xy.at(-1).split(',')[1]}" r="2" fill="#2563eb"/></svg>`;
+  }
+  function score(S, kind, label) {
+    if (!S || !S.rows) return '';
+    const row = (r) => `<tr class="${r.main === false && kind === '품목' ? 'ex-sub' : ''}"><td>${esc(r.name)}</td><td class="n">${usd(r.usd)}</td><td class="n ${r.yoy > 0 ? 'pos' : r.yoy < 0 ? 'neg' : ''}">${pct(r.yoy)}</td><td class="n ${r.yoy3 > 0 ? 'pos' : r.yoy3 < 0 ? 'neg' : ''}">${pct(r.yoy3)}</td><td class="n">${r.share == null ? '–' : (r.share * 100).toFixed(1) + '%'}</td><td>${spark(r.spark)}</td><td>${r.tags.map((t) => `<span class="ex-tag">${esc(t)}</span>`).join(' ')}</td></tr>`;
+    const core = S.rows.filter((r) => kind !== '품목' || r.main), sub = S.rows.filter((r) => kind === '품목' && !r.main);
+    return `<h4>${kind} 성적표 <small>${+S.rel.slice(5)}월 산업부 잠정 · ${label} ${S.n}개 중 ${S.up}개 증가 · 선 = 최근 24개월</small></h4>
+      <div class="pqc-wrap"><table class="pqc-tbl ex-tbl"><thead><tr><th>${kind}</th><th class="n">금액</th><th class="n">전년비</th><th class="n">3개월 전년비</th><th class="n">비중</th><th>추이</th><th>기록</th></tr></thead><tbody>
+      ${core.map(row).join('')}${sub.length ? `<tr class="ex-subhead"><td colspan="7">세부 품목(보도자료 별도 표)</td></tr>${sub.map(row).join('')}` : ''}</tbody></table></div>`;
+  }
+
   function render() {
     const L = E.last, B = E.balance, ys = E.yoy_streak;
     const months = E.months.slice(-span);
     const chk = E.prelim_check;
+    const DY = (E.daily || []).at(-1), DBY = Object.fromEntries((E.daily || []).map((d) => [d[0], d]));
     const avgAbs = chk.length ? chk.reduce((a, c) => a + Math.abs(c.diff), 0) / chk.length : null;
     $('#export').innerHTML = `<div class="card pqc-card ex-card">
       <h3>수출 <small>${esc(E.src.confirmed)} · 잠정 ${esc(E.src.prelim)} · ${esc(E.asof)}</small></h3>
@@ -134,7 +151,8 @@
         <div><span>${+L.ym.slice(5)}월 ${L.kind}</span><b>${usd(L.exp)}</b><small>전년비 ${pct(L.yoy)}</small></div>
         <div><span>3개월 평균</span><b>${usd(L.avg3)}</b><small>${mlabel(E.months.at(-3)[0])}~${mlabel(L.ym)}</small></div>
         <div><span>전년비 연속</span><b>${ys ? `${ys.sign > 0 ? '플러스' : '마이너스'} ${ys.n}개월` : '–'}</b><small>${ys ? `${mlabel(ys.since)}부터` : ''}</small></div>
-        <div><span>무역수지 (${B.ym ? +B.ym.slice(5) : '–'}월 확정)</span><b>${usd(B.bal)}</b><small>${B.streak ? `${B.streak.sign > 0 ? '흑자' : '적자'} ${B.streak.n}개월째 · 올해 누적 ${usd(B.ytd)}` : ''}</small></div>
+        ${E.prelim_bal ? `<div><span>무역수지 (${+E.prelim_bal.ym.slice(5)}월 잠정)</span><b>${usd(E.prelim_bal.bal)}</b><small>${+B.ym.slice(5)}월 확정 ${usd(B.bal)}${B.streak ? ` · 확정 기준 ${B.streak.sign > 0 ? '흑자' : '적자'} ${B.streak.n}개월째` : ''}</small></div>` : `<div><span>무역수지 (${B.ym ? +B.ym.slice(5) : '–'}월 확정)</span><b>${usd(B.bal)}</b><small>${B.streak ? `${B.streak.sign > 0 ? '흑자' : '적자'} ${B.streak.n}개월째 · 올해 누적 ${usd(B.ytd)}` : ''}</small></div>`}
+        ${DY ? `<div><span>일평균 (${+DY[0].slice(5)}월)</span><b>${(DY[1] / 1e8).toFixed(1)}억$</b><small>조업 ${DY[2] ?? '–'}일 · 일평균 전년비 ${pct(DY[3])}</small></div>` : ''}
         <div><span>다음 자료</span><b>${E.next ? md(E.next.due) : '–'}</b><small>${E.next ? `${+E.next.ym.slice(5)}월 ${esc(E.next.name)}` : ''}</small></div>
       </div>
       <h4>자료 진행</h4>${progress()}
@@ -148,10 +166,12 @@
           ${chk.slice().reverse().map((c) => `<tr><td>${c.ym}</td><td class="n">${usd(c.pre)}</td><td class="n">${usd(c.fin)}</td><td class="n">${pct(c.diff, 2)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">아직 없음</td></tr>'}
           </tbody></table></div></div>
         <div><h4>최근 12개월</h4>
-          <div class="pqc-wrap"><table class="pqc-tbl ex-tbl"><thead><tr><th>달</th><th class="n">수출</th><th class="n">전년비</th><th class="n">수입</th><th class="n">수지</th></tr></thead><tbody>
-          ${E.months.slice(-12).reverse().map((m) => `<tr><td>${m[0]}${m[3] === '잠정' ? ' <small class="muted">잠정</small>' : ''}</td><td class="n">${usd(m[1])}</td><td class="n ${m[4] > 0 ? 'pos' : m[4] < 0 ? 'neg' : ''}">${pct(m[4])}</td><td class="n">${usd(m[2])}</td><td class="n">${m[2] == null ? '–' : usd(m[1] - m[2])}</td></tr>`).join('')}
+          <div class="pqc-wrap"><table class="pqc-tbl ex-tbl"><thead><tr><th>달</th><th class="n">수출</th><th class="n">전년비</th><th class="n">일평균</th><th class="n">조업</th><th class="n">수입</th><th class="n">수지</th></tr></thead><tbody>
+          ${E.months.slice(-12).reverse().map((m) => `<tr><td>${m[0]}${m[3] === '잠정' ? ' <small class="muted">잠정</small>' : ''}</td><td class="n">${usd(m[1])}</td><td class="n ${m[4] > 0 ? 'pos' : m[4] < 0 ? 'neg' : ''}">${pct(m[4])}</td><td class="n">${DBY[m[0]] ? (DBY[m[0]][1] / 1e8).toFixed(1) : '–'}</td><td class="n">${DBY[m[0]]?.[2] ?? '–'}</td><td class="n">${usd(m[2])}</td><td class="n">${m[2] == null ? '–' : usd(m[1] - m[2])}</td></tr>`).join('')}
           </tbody></table></div></div>
       </div>
+      ${score(E.items, '품목', '20대 품목')}
+      ${score(E.regions, '지역', '주요 지역')}
       <details class="ex-how"><summary>ⓘ 계산 기준</summary><ul>
         <li>확정치 = 관세청 품목별 수출입 API 의 HS10 전 품목 합(수리일 기준). 매주 금요일 최근 14개월을 다시 받아 정정 반영. 다음 달 15일 무렵 나옴.</li>
         <li>잠정치 = 산업부 '○월 수출입 동향' 1일 보도의 총수출. 확정치가 들어오면 확정으로 바꾸고 둘의 차이를 위 표에 쌓는다.</li>
@@ -159,7 +179,9 @@
         <li>무역수지·수입은 확정치만(산업부 잠정 수입은 아직 안 받음). 1~10일·1~20일 잠정은 5단계에서 받는다.</li>
         <li>기저효과 시나리오: 마지막 달 다음부터 12개월 동안 매달 같은 금액(가정)을 넣고, 전년비 = 가정 ÷ 1년 전 실제 − 1. 분기 전년비는 이미 나온 달은 실제, 나머지는 가정으로 채운 분기 합 ÷ 1년 전 분기 합 − 1.
           계절성 반영을 켜면 최근 3개 '다 찬 해'의 달별 계수(그 달 ÷ 그해 월평균의 평균)로 고른 달을 '평균적인 달'로 바꾼 뒤 앞으로의 달에 다시 곱한다. 현재 계수 ${Object.entries(E.season).map(([m, f]) => `${+m}월 ${f.toFixed(2)}`).join(' · ')}.</li>
-        <li>일평균·조업일수, 품목·지역 성적표는 3단계(산업부 PDF 직접 수집).</li></ul></details>
+        <li>품목·지역 성적표·일평균 = 산업부 '○월 수출입 동향' PDF 의 13개월 표(품목은 산업부 MTI 분류 — 관세청 HS 묶음과 범위가 다름). PQC 가 직접 받아(motie.py) 보도자료마다 쌓고, 같은 달은 가장 새 보도의 값을 쓴다.
+          3개월 전년비 = 최근 3개월 합 ÷ 1년 전 3개월 합(보도자료 전년비로 되돌린 값) − 1. 기록 꼬리표는 모은 자료 첫 달 이후 기준(${E.items?.months ?? 0}개월).</li>
+        <li>조업일수 ≈ 수출 ÷ 일평균(0.5일 단위). 일평균 전년비는 조업일수 차이를 뺀 증가율로 본다.</li></ul></details>
     </div>`;
     $('#export').querySelectorAll('[data-span]').forEach((b) => b.onclick = () => { span = +b.dataset.span; render(); });
     bindScenario();
