@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P·Q·C · Beom's PQC</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="css/app.css?v=dc769db4">
+<link rel="stylesheet" href="css/pqc.css?v=3aea7ef7">
+<script>
+  try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Beom's PQC</div>
+  <nav class="tabs">
+    <a class="tab on" href="#sectors">섹터</a>
+    <a class="tab" href="#lists">P↑ · Q↑ · C↓</a>
+    <a class="tab" href="#nowcast">분기 추정·시그널</a>
+    <a class="tab" href="#all">기업 전체</a>
+    <a class="tab" href="#px">주가 상관</a>
+    <a class="tab" href="#series">계열</a>
+    <a class="tab" href="#lab">차트</a>
+    <a class="tab" href="#export">수출</a>
+    <a class="tab" href="#checks">검증</a>
+    <a class="tab" href="#method">계산 방식</a>
+  </nav>
+  <div class="top-right">
+    <span class="muted small" id="asof"></span>
+    <button id="theme" class="icon-btn" aria-label="다크 모드 전환" title="다크 모드 전환">◐</button>
+  </div>
+</header>
+
+<main>
+  <div class="page-head"><h1>가격 · 물량 · 원가</h1>
+    <p>시총 = P(가격) × Q(물량) × 마진(1 − C/매출) × 멀티플. 멀티플은 맞히지 않고, P·Q·C 중 데이터로 먼저 좋아지는 곳을 찾습니다.
+    칸마다 근거 계열·기준월·검증 r 을 붙이고, 그 변화가 영업이익을 몇 % 바꾸는지와 컨센·주가가 이미 반영했는지를 같이 봅니다. 판단 재료이고 매수·매도 지시가 아닙니다.</p></div>
+  <section id="kpis" class="pqc-kpis"></section>
+  <section id="changes"></section>
+  <section id="sectors"></section>
+  <section id="detail" class="card pqc-detail" hidden></section>
+  <section id="lists"></section>
+  <section id="nowcast"></section>
+  <section id="all"></section>
+  <section id="px"></section>
+  <section id="series"></section>
+  <section id="lab"></section>
+  <section id="export"></section>
+  <section id="checks"></section>
+  <section id="method"></section>
+  <p class="msg" id="msg">불러오는 중…</p>
+</main>
+
+<script src="js/lock.js?v=25090ef7"></script>
+<script src="js/nowcast.js?v=e7b1b9bc"></script>
+<script src="js/pqc.js?v=2a984728"></script>
+<script src="js/export.js?v=14836fb9"></script>
+</body>
+</html>
